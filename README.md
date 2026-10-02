@@ -1,0 +1,1 @@
+# mimarlik-stok-uygulamasi
