@@ -9,6 +9,6 @@ class ReportPage extends StatelessWidget {
   Widget build(BuildContext c) {
     if (!st.isAdmin)
       return const Center(child: Text('Bu sayfaya erişim yetkiniz yok.'));
-    return const BosSayfa('Bakim', Icons.build);
+    return const BosSayfa('Bakım', Icons.build);
   }
 }

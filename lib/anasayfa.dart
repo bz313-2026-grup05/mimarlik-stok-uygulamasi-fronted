@@ -15,7 +15,15 @@ class Donut extends CustomPainter {
     var a = -pi / 2;
     for (var i = 0; i < v.length; i++) {
       final sw = t == 0 ? 0.0 : 2 * pi * v[i] / t;
-      c.drawArc(r, a, sw, false, Paint()..style = PaintingStyle.stroke..strokeWidth = 26..color = catColors[i]);
+      c.drawArc(
+          r,
+          a,
+          sw,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 26
+            ..color = catColors[i]);
       a += sw;
     }
   }
@@ -28,7 +36,8 @@ class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
   @override
-  Widget build(BuildContext ctx) => ListenableBuilder(listenable: st, builder: (c, _) => _icerik(c));
+  Widget build(BuildContext ctx) =>
+      ListenableBuilder(listenable: st, builder: (c, _) => _icerik(c));
 
   Widget _icerik(BuildContext c) {
     final cs = Theme.of(c).colorScheme;
@@ -36,94 +45,156 @@ class HomePage extends StatelessWidget {
     final tot = st.total;
     final top = sums.indexOf(sums.reduce(max));
     final now = DateTime.now();
-    const ay = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+    const ay = [
+      'Ocak',
+      'Şubat',
+      'Mart',
+      'Nisan',
+      'Mayıs',
+      'Haziran',
+      'Temmuz',
+      'Ağustos',
+      'Eylül',
+      'Ekim',
+      'Kasım',
+      'Aralık'
+    ];
     return LayoutBuilder(builder: (c, k) {
       final w = k.maxWidth - 40;
       final cw = w >= 600 ? (w - 24) / 3 : (w - 12) / 2;
-      Widget stat(String t, String v, String s, IconData ic, {Color? sc, VoidCallback? onTap}) => SizedBox(
+      Widget stat(String t, String v, String s, IconData ic,
+              {Color? sc, VoidCallback? onTap}) =>
+          SizedBox(
             width: cw,
             child: InkWell(
               borderRadius: BorderRadius.circular(20),
               onTap: onTap,
-              child: box(c, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [Expanded(child: Text(t, style: const TextStyle(fontSize: 13))), Icon(ic, color: cs.primary)]),
-                const SizedBox(height: 10),
-                Text(v, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
-                Text(s, style: TextStyle(fontSize: 12, color: sc)),
-              ])),
+              child: box(
+                  c,
+                  Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Expanded(
+                              child: Text(t,
+                                  style: const TextStyle(fontSize: 13))),
+                          Icon(ic, color: cs.primary)
+                        ]),
+                        const SizedBox(height: 10),
+                        Text(v,
+                            style: const TextStyle(
+                                fontSize: 30, fontWeight: FontWeight.w700)),
+                        Text(s, style: TextStyle(fontSize: 12, color: sc)),
+                      ])),
             ),
           );
       return ListView(padding: const EdgeInsets.all(20), children: [
-        Text('${now.day} ${ay[now.month - 1]} ${now.year}', style: const TextStyle(fontSize: 12)),
+        Text('${now.day} ${ay[now.month - 1]} ${now.year}',
+            style: const TextStyle(fontSize: 12)),
         const SizedBox(height: 4),
-        Text('Merhaba, ${st.user!.name}.', style: Theme.of(c).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, color: cs.primary)),
+        Text('Merhaba, ${st.user!.name}.',
+            style: Theme.of(c)
+                .textTheme
+                .headlineMedium
+                ?.copyWith(fontWeight: FontWeight.w700, color: cs.primary)),
         const SizedBox(height: 4),
         const Text('Stok durumunuz ve bugünün önemli detayları burada.'),
         const SizedBox(height: 16),
         Wrap(spacing: 12, runSpacing: 12, children: [
-          stat('Toplam Ürün', '$tot', '${st.items.length} çeşit kayıtlı', Icons.inventory_2_outlined, onTap: () => st.go('stock')),
-          stat('Kritik Stok', '${st.low.length}', 'Hemen kontrol edin', Icons.warning_amber_rounded,
-              sc: Colors.redAccent, onTap: () => showModalBottomSheet(context: c, builder: (_) => const Alerts())),
-          stat('Kategori', '${cats.length}', 'Aktif kategori', Icons.category_outlined),
+          stat('Toplam Ürün', '$tot', '${st.items.length} çeşit kayıtlı',
+              Icons.inventory_2_outlined,
+              onTap: () => st.go('stock')),
+          stat('Kritik Stok', '${st.low.length}', 'Hemen kontrol edin',
+              Icons.warning_amber_rounded,
+              sc: Colors.redAccent,
+              onTap: () => showModalBottomSheet(
+                  context: c, builder: (_) => const Alerts())),
+          stat('Kategori', '${cats.length}', 'Aktif kategori',
+              Icons.category_outlined),
         ]),
         const SizedBox(height: 16),
         box(
           c,
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              const Expanded(child: Text('Stok Dağılımı', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+              const Expanded(
+                  child: Text('Stok Dağılımı',
+                      style: TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.w700))),
               PopupMenuButton<String>(
                 onSelected: (v) => st.go(v),
                 itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'stock', child: Text('Stokları aç')),
-                  if (st.isAdmin) const PopupMenuItem(value: 'report', child: Text('Raporları aç')),
+                  const PopupMenuItem(
+                      value: 'stock', child: Text('Stokları aç')),
+                  if (st.isAdmin)
+                    const PopupMenuItem(
+                        value: 'report', child: Text('Raporları aç')),
                 ],
               ),
             ]),
-            const Text('Kategorilere göre ürün yoğunluğu', style: TextStyle(fontSize: 12)),
+            const Text('Kategorilere göre ürün yoğunluğu',
+                style: TextStyle(fontSize: 12)),
             const SizedBox(height: 16),
-            Wrap(spacing: 24, runSpacing: 16, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.center, children: [
-              SizedBox(
-                width: 180,
-                height: 180,
-                child: CustomPaint(
-                  painter: Donut([for (final s in sums) s.toDouble()]),
-                  child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text('$tot', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-                    const Text('TOPLAM ÜRÜN', style: TextStyle(fontSize: 9)),
-                  ])),
-                ),
-              ),
-              SizedBox(
-                width: 220,
-                child: Column(children: [
-                  for (var i = 0; i < cats.length; i++)
-                    InkWell(
-                      onTap: () => st.go('stock', cat: cats[i]),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 7),
-                        child: Row(children: [
-                          CircleAvatar(radius: 5, backgroundColor: catColors[i]),
-                          const SizedBox(width: 10),
-                          Expanded(child: Text(cats[i])),
-                          Text('%${tot == 0 ? 0 : (sums[i] * 100 / tot).round()}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                        ]),
-                      ),
+            Wrap(
+                spacing: 24,
+                runSpacing: 16,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 180,
+                    height: 180,
+                    child: CustomPaint(
+                      painter: Donut([for (final s in sums) s.toDouble()]),
+                      child: Center(
+                          child:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text('$tot',
+                            style: const TextStyle(
+                                fontSize: 26, fontWeight: FontWeight.w800)),
+                        const Text('TOPLAM ÜRÜN',
+                            style: TextStyle(fontSize: 9)),
+                      ])),
                     ),
+                  ),
+                  SizedBox(
+                    width: 220,
+                    child: Column(children: [
+                      for (var i = 0; i < cats.length; i++)
+                        InkWell(
+                          onTap: () => st.go('stock', cat: cats[i]),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            child: Row(children: [
+                              CircleAvatar(
+                                  radius: 5, backgroundColor: catColors[i]),
+                              const SizedBox(width: 10),
+                              Expanded(child: Text(cats[i])),
+                              Text(
+                                  '%${tot == 0 ? 0 : (sums[i] * 100 / tot).round()}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700)),
+                            ]),
+                          ),
+                        ),
+                    ]),
+                  ),
                 ]),
-              ),
-            ]),
             const SizedBox(height: 16),
             InkWell(
               borderRadius: BorderRadius.circular(14),
               onTap: () => st.go('stock', cat: cats[top]),
               child: Container(
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: catColors[1].withOpacity(.18), borderRadius: BorderRadius.circular(14)),
+                decoration: BoxDecoration(
+                    color: catColors[1].withOpacity(.18),
+                    borderRadius: BorderRadius.circular(14)),
                 child: Row(children: [
                   const Icon(Icons.trending_up),
                   const SizedBox(width: 12),
-                  Expanded(child: Text('En yoğun kategori: ${cats[top]}\nToplam stoğun %${tot == 0 ? 0 : (sums[top] * 100 / tot).round()}\'i oluşturuyor.')),
+                  Expanded(
+                      child: Text(
+                          'En yoğun kategori: ${cats[top]}\nToplam stoğun %${tot == 0 ? 0 : (sums[top] * 100 / tot).round()}\'i oluşturuyor.')),
                   const Icon(Icons.arrow_forward),
                 ]),
               ),
@@ -134,4 +205,3 @@ class HomePage extends StatelessWidget {
     });
   }
 }
-
