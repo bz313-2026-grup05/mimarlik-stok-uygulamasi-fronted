@@ -72,3 +72,4 @@ app.*.map.json
 *.ap_
 *.dex
 *.hprof
+*.so
