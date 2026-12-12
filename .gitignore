@@ -39,15 +39,22 @@ app.*.symbols
 app.*.map.json
 
 # Android related
-**/.gradle/
 **/.kotlin/
 **/.externalNativeBuild/
-**/.cxx/
-**/local.properties
-**/captures/
 **/key.properties
 **/*.keystore
 **/*.jks
+android/.gradle/
+android/build/
+android/.cxx/
+android/captures/
+android/local.properties
+
+.idea/caches/
+.idea/workspace.xml
+.idea/modules.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
 
 # iOS related
 **/Pods/
