@@ -1,1 +1,0 @@
- C:\\Users\\marlew\\Desktop\\mimarlik-stok-uygulamasi-fronted\\.dart_tool\\flutter_build\\0f3c5f39662eea8bdabb8730aa6e5003\\native_assets.json: 
