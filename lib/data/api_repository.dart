@@ -41,7 +41,7 @@ class ApiRepository implements Repository {
 
   @override
   Future<User> login(String username, String password) async {
-    final d = await _req('POST', '/auth/login', {'username': username, 'password': password});
+    final d = await _req('POST', '/auth/login', {'email': username, 'password': password});
     _token = '${d['token']}';
     return User.fromJson(d['user'] as Map<String, dynamic>);
   }
@@ -69,7 +69,7 @@ class ApiRepository implements Repository {
 
   @override
   Future<User> createUser(String name, String username, String password, Role role) async =>
-      User.fromJson(await _req('POST', '/users', {'name': name, 'username': username, 'password': password, 'role': role == Role.admin ? 'admin' : 'worker'}));
+      User.fromJson(await _req('POST', '/users', {'name': name, 'email': username, 'password': password, 'role': role == Role.admin ? 'admin' : 'worker'}));
 
   @override
   Future<void> setPassword(String id, String password) => _req('PUT', '/users/$id/password', {'password': password});

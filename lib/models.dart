@@ -10,7 +10,7 @@ class User {
 
   factory User.fromJson(Map<String, dynamic> j) => User(
         id: '${j['id']}',
-        u: '${j['username']}',
+        u: '${j['email'] ?? j['username']}', // e-posta adresi
         name: '${j['name']}',
         role: j['role'] == 'admin' ? Role.admin : Role.worker,
       );

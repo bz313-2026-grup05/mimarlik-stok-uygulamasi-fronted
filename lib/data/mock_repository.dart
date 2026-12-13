@@ -1,17 +1,13 @@
 import '../models.dart';
 import 'repository.dart';
 
-/// Backend yokken kullanılan bellek içi sahte veri. Demo: admin/admin123, calisan/1234
+/// Backend yokken kullanılan bellek içi sahte veri. Demo: admin@makpeyzaj.com / admin123, calisan@makpeyzaj.com / 1234
 class MockRepository implements Repository {
-  final _pass = <String, String>{
-    'admin': 'admin123',
-    'calisan': '1234',
-    'zeynep': '1234'
-  };
+  final _pass = <String, String>{'admin@makpeyzaj.com': 'admin123', 'calisan@makpeyzaj.com': '1234', 'zeynep@makpeyzaj.com': '1234'};
   final _users = <User>[
-    User(id: '1', u: 'admin', name: 'Ahmet', role: Role.admin),
-    User(id: '2', u: 'calisan', name: 'Mert', role: Role.worker),
-    User(id: '3', u: 'zeynep', name: 'Zeynep', role: Role.worker),
+    User(id: '1', u: 'admin@makpeyzaj.com', name: 'Mert', role: Role.admin),
+    User(id: '2', u: 'calisan@makpeyzaj.com', name: 'Ali', role: Role.worker),
+    User(id: '3', u: 'zeynep@makpeyzaj.com', name: 'Zeynep', role: Role.worker),
   ];
   final _products = <Product>[
     Product('1', 'Zeytin Ağacı', cats[0], 120, 20),
@@ -26,32 +22,10 @@ class MockRepository implements Repository {
     Product('10', 'Pop-up Sprinkler', cats[3], 4, 10),
   ];
   late final _jobs = <MaintenanceJob>[
-    MaintenanceJob(
-        id: '1',
-        site: 'Yıldız Sitesi',
-        task: 'Çim biçme ve budama',
-        assignee: 'Ali',
-        when: _at(0, 9),
-        status: JobStatus.inProgress),
-    MaintenanceJob(
-        id: '2',
-        site: 'Villa Park',
-        task: 'Sulama sistemi kontrolü',
-        assignee: 'Zeynep',
-        when: _at(0, 13)),
-    MaintenanceJob(
-        id: '3',
-        site: 'Güneş Apartmanı',
-        task: 'Mevsimlik çiçek değişimi',
-        assignee: 'Ali',
-        when: _at(1, 10)),
-    MaintenanceJob(
-        id: '4',
-        site: 'Ofis Bahçesi',
-        task: 'İlaçlama',
-        assignee: 'Zeynep',
-        when: _at(-1, 15),
-        status: JobStatus.done),
+    MaintenanceJob(id: '1', site: 'Yıldız Sitesi', task: 'Çim biçme ve budama', assignee: 'Ali', when: _at(0, 9), status: JobStatus.inProgress),
+    MaintenanceJob(id: '2', site: 'Villa Park', task: 'Sulama sistemi kontrolü', assignee: 'Zeynep', when: _at(0, 13)),
+    MaintenanceJob(id: '3', site: 'Güneş Apartmanı', task: 'Mevsimlik çiçek değişimi', assignee: 'Ali', when: _at(1, 10)),
+    MaintenanceJob(id: '4', site: 'Ofis Bahçesi', task: 'İlaçlama', assignee: 'Zeynep', when: _at(-1, 15), status: JobStatus.done),
   ];
   int _id = 100;
 
@@ -67,8 +41,7 @@ class MockRepository implements Repository {
     await _wait();
     final ok = _pass[username] == password;
     final m = _users.where((x) => x.u == username);
-    if (!ok || m.isEmpty)
-      throw ApiException('Kullanıcı adı veya şifre hatalı.');
+    if (!ok || m.isEmpty) throw ApiException('E-posta veya şifre hatalı.');
     return m.first;
   }
 
@@ -108,8 +81,7 @@ class MockRepository implements Repository {
   }
 
   @override
-  Future<User> createUser(
-      String name, String username, String password, Role role) async {
+  Future<User> createUser(String name, String username, String password, Role role) async {
     await _wait();
     final u = User(id: '${_id++}', u: username, name: name, role: role);
     _users.add(u);
@@ -139,13 +111,7 @@ class MockRepository implements Repository {
   @override
   Future<MaintenanceJob> createJob(MaintenanceJob j) async {
     await _wait();
-    final n = MaintenanceJob(
-        id: '${_id++}',
-        site: j.site,
-        task: j.task,
-        assignee: j.assignee,
-        when: j.when,
-        status: j.status);
+    final n = MaintenanceJob(id: '${_id++}', site: j.site, task: j.task, assignee: j.assignee, when: j.when, status: j.status);
     _jobs.add(n);
     return n;
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'models.dart';
 import 'state.dart';
 import 'tema.dart';
+import 'validators.dart';
 
 class StaffPage extends StatelessWidget {
   const StaffPage({super.key});
@@ -56,33 +57,90 @@ class StaffPage extends StatelessWidget {
   }
 
   Future<void> passDialog(BuildContext c, User t) async {
-    final p = TextEditingController();
-    String? err;
-    await showDialog(
-      context: c,
-      builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
-          title: Text('${t.name} için yeni şifre'),
-          content: TextField(controller: p, autofocus: true, decoration: InputDecoration(labelText: 'Yeni şifre', errorText: err)),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Vazgeç')),
-            FilledButton(
-              onPressed: () async {
-                final e = await st.setPassword(t, p.text);
-                if (e != null) {
-                  set(() => err = e);
-                  return;
-                }
-                Navigator.pop(d);
-                snack(c, 'Şifre güncellendi.');
-              },
-              child: const Text('Güncelle'),
-            ),
-          ],
+  if (!st.isAdmin) return; // şifreyi sadece admin değiştirebilir
+  final form = GlobalKey<FormState>();
+  final p = TextEditingController();
+  final p2 = TextEditingController();
+  bool hide = true, busy = false;
+  String? err;
+
+  final ok = await showDialog<bool>(
+    context: c,
+    barrierDismissible: false,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) => AlertDialog(
+        title: Text('${t.name} için yeni şifre'),
+        content: SingleChildScrollView(
+          child: Form(
+            key: form,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextFormField(
+                controller: p,
+                autofocus: true,
+                obscureText: hide,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                validator: validatePassword,
+                decoration: InputDecoration(
+                  labelText: 'Yeni şifre',
+                  helperText: 'En az 8 karakter, büyük harf, küçük harf ve rakam',
+                  helperMaxLines: 2,
+                  suffixIcon: IconButton(
+                    icon: Icon(hide ? Icons.visibility_off : Icons.visibility),
+                    onPressed: () => set(() => hide = !hide),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: p2,
+                obscureText: hide,
+                validator: (v) => v != p.text ? 'Şifreler aynı değil.' : null,
+                decoration: const InputDecoration(labelText: 'Yeni şifre (tekrar)'),
+              ),
+              if (err != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(err!, style: TextStyle(color: Theme.of(d).colorScheme.error)),
+                ),
+            ]),
+          ),
         ),
+        actions: [
+          TextButton(
+            onPressed: busy ? null : () => Navigator.pop(d, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: busy
+                ? null
+                : () async {
+                    if (!form.currentState!.validate()) return;
+                    set(() {
+                      busy = true;
+                      err = null;
+                    });
+                    final e = await st.setPassword(t, p.text);
+                    if (!d.mounted) return;
+                    if (e != null) {
+                      set(() {
+                        busy = false;
+                        err = e;
+                      });
+                      return;
+                    }
+                    Navigator.pop(d, true);
+                  },
+            child: busy
+                ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Güncelle'),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
+
+  if (ok == true && c.mounted) snack(c, 'Şifre güncellendi.');
+}
 
   Future<void> delDialog(BuildContext c, User t) async {
     final ok = await showDialog<bool>(

@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'config.dart';
 import 'models.dart';
+import 'validators.dart';
 import 'data/repository.dart';
 import 'data/mock_repository.dart';
 import 'data/api_repository.dart';
@@ -146,9 +147,11 @@ class AppState extends ChangeNotifier {
   // ---- Çalışanlar (admin) ----
   Future<String?> addUser(String name, String u, String p, Role r) async {
     if (!isAdmin) return 'Bu işlem için yetkiniz yok.';
-    if (name.trim().isEmpty || u.trim().isEmpty) return 'Ad ve kullanıcı adı boş olamaz.';
+    if (name.trim().isEmpty) return 'Ad boş olamaz.';
+    final mailErr = validateEmail(u);
+    if (mailErr != null) return mailErr;
     if (p.length < 4) return 'Şifre en az 4 karakter olmalı.';
-    if (users.any((x) => x.u.toLowerCase() == u.trim().toLowerCase())) return 'Bu kullanıcı adı zaten kullanılıyor.';
+    if (users.any((x) => x.u.toLowerCase() == u.trim().toLowerCase())) return 'Bu e-posta adresi zaten kayıtlı.';
     try {
       users.add(await repo.createUser(name.trim(), u.trim(), p, r));
       notifyListeners();
