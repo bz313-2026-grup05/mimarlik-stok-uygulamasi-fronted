@@ -1,0 +1,82 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.buildpath
+.eclipse/
+.history
+.project
+.settings/
+.springBeans
+.factorypath
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# VS Code related
+.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+**/build/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android related
+**/.kotlin/
+**/.externalNativeBuild/
+**/key.properties
+**/*.keystore
+**/*.jks
+android/.gradle/
+android/build/
+android/.cxx/
+android/captures/
+android/local.properties
+
+.idea/caches/
+.idea/workspace.xml
+.idea/modules.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+
+# iOS related
+**/Pods/
+**/.symlinks/
+**/DerivedData/
+**/Flutter/ephemeral/
+**/Flutter/Generated.xcconfig
+**/Flutter/Flutter-Generated.xcconfig
+**/Flutter/flutter_export_environment.sh
+**/Flutter/Flutter.podspec
+**/GeneratedPluginRegistrant.*
+*.xcworkspace
+*.xcuserdata
+*.xcuserstate
+*.ipa
+*.xcarchive/
+*.dSYM/
+
+# Native build artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+*.hprof
+*.so
