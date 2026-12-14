@@ -13,6 +13,9 @@ abstract class Repository {
   Future<User> login(String username, String password);
   Future<void> logout();
 
+  Future<List<String>> categories();
+  Future<String> createCategory(String name);
+
   Future<List<Product>> products();
   Future<Product> createProduct(Product p);
   Future<void> updateProduct(Product p);
@@ -20,7 +23,8 @@ abstract class Repository {
   Future<void> setQuantity(String id, int qty);
 
   Future<List<User>> users();
-  Future<User> createUser(String name, String username, String password, Role role);
+  Future<User> createUser(
+      String name, String username, String password, Role role);
   Future<void> setPassword(String id, String password);
   Future<void> deleteUser(String id);
 
