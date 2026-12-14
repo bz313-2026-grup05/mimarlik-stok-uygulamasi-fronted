@@ -39,6 +39,7 @@ app.*.symbols
 app.*.map.json
 
 # Android related
+android/local.properties
 **/.kotlin/
 **/.externalNativeBuild/
 **/key.properties
