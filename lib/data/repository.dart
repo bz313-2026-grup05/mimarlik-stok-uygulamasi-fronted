@@ -20,7 +20,7 @@ abstract class Repository {
   Future<Product> createProduct(Product p);
   Future<void> updateProduct(Product p);
   Future<void> deleteProduct(String id);
-  Future<void> setQuantity(String id, int qty);
+  Future<void> setQuantity(String id, int qty, {int? delta});
 
   Future<List<User>> users();
   Future<User> createUser(
@@ -32,4 +32,13 @@ abstract class Repository {
   Future<MaintenanceJob> createJob(MaintenanceJob j);
   Future<void> setJobStatus(String id, JobStatus s);
   Future<void> deleteJob(String id);
+
+  Future<UserSettings?> fetchUserSettings();
+  Future<void> updateUserSettings({
+    bool? darkThemeEnabled,
+    String? fontSize,
+    bool? criticalStockBadgeEnabled,
+  });
+  Future<int?> fetchDefaultMinStock();
+  Future<void> updateDefaultMinStock(int level);
 }

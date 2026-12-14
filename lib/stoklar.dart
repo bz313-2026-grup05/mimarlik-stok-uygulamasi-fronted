@@ -87,7 +87,7 @@ class _StockPageState extends State<StockPage> {
       return;
     }
 
-    final exists = cats.any((x) => x.toLowerCase() == name.toLowerCase());
+    final exists = st.categories.any((x) => x.toLowerCase() == name.toLowerCase());
     if (exists) {
       setDialogState(() => onError('Bu kategori zaten mevcut.'));
       return;
@@ -124,7 +124,8 @@ class _StockPageState extends State<StockPage> {
     final n = TextEditingController(text: p?.name);
     final qt = TextEditingController(text: '${p?.qty ?? 0}');
     final mn = TextEditingController(text: '${p?.min ?? st.defaultMin}');
-    var cat = p?.cat ?? (cats.isNotEmpty ? cats[0] : '');
+    final catList = st.categories;
+    var cat = p?.cat ?? (catList.isNotEmpty ? catList[0] : '');
     await showDialog(
       context: c,
       builder: (d) => StatefulBuilder(
@@ -137,12 +138,12 @@ class _StockPageState extends State<StockPage> {
                   decoration: const InputDecoration(labelText: 'Ürün adı')),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                initialValue: cats.contains(cat)
+                initialValue: catList.contains(cat)
                     ? cat
-                    : (cats.isNotEmpty ? cats.first : null),
+                    : (catList.isNotEmpty ? catList.first : null),
                 decoration: const InputDecoration(labelText: 'Kategori'),
                 items: [
-                  for (final x in cats)
+                  for (final x in catList)
                     DropdownMenuItem(value: x, child: Text(x))
                 ],
                 onChanged: (v) => set(() => cat = v!),
@@ -165,9 +166,9 @@ class _StockPageState extends State<StockPage> {
                 onPressed: () => Navigator.pop(d), child: const Text('Vazgeç')),
             FilledButton(
               onPressed: () {
-                if (n.text.trim().isEmpty) return;
-                final qv = int.tryParse(qt.text) ?? 0,
-                    mv = int.tryParse(mn.text) ?? 0;
+                if (n.text.trim().isEmpty || cat.isEmpty) return;
+                final qv = max(0, int.tryParse(qt.text) ?? 0),
+                    mv = max(0, int.tryParse(mn.text) ?? 0);
                 if (p == null) {
                   st.add(Product('${DateTime.now().microsecondsSinceEpoch}',
                       n.text.trim(), cat, qv, mv));
@@ -175,7 +176,8 @@ class _StockPageState extends State<StockPage> {
                   p
                     ..name = n.text.trim()
                     ..cat = cat
-                    ..qty = max(0, qv)
+                    ..categoryId = null
+                    ..qty = qv
                     ..min = mv;
                   st.edit(p);
                 }
@@ -262,15 +264,15 @@ class _StockPageState extends State<StockPage> {
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(children: [
-                  // Kategoriler satırındaki ilk nesne: Kategori ekleme tuşu
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ActionChip(
-                      avatar: const Icon(Icons.add, size: 18),
-                      label: const Text('Kategori ekle'),
-                      onPressed: () => addCategoryDialog(c),
+                  if (st.isAdmin)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ActionChip(
+                        avatar: const Icon(Icons.add, size: 18),
+                        label: const Text('Kategori ekle'),
+                        onPressed: () => addCategoryDialog(c),
+                      ),
                     ),
-                  ),
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
@@ -279,7 +281,7 @@ class _StockPageState extends State<StockPage> {
                       onSelected: (_) => st.go('stock'),
                     ),
                   ),
-                  for (final k in cats)
+                  for (final k in st.categories)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
@@ -304,10 +306,10 @@ class _StockPageState extends State<StockPage> {
                       p: const EdgeInsets.fromLTRB(14, 12, 6, 12),
                       Row(children: [
                         CircleAvatar(
-                          backgroundColor: catColors[p.ci % catColors.length]
+                          backgroundColor: catColors[p.ciOf(st.categories) % catColors.length]
                               .withValues(alpha: .2),
-                          child: Icon(catIcons[p.ci % catIcons.length],
-                              color: catColors[p.ci % catColors.length]),
+                          child: Icon(catIcons[p.ciOf(st.categories) % catIcons.length],
+                              color: catColors[p.ciOf(st.categories) % catColors.length]),
                         ),
                         const SizedBox(width: 12),
                         Expanded(

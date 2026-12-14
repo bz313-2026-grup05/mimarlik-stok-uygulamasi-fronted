@@ -112,7 +112,7 @@ class _BakimPageState extends State<BakimPage> {
   Future<void> ekleDialog(BuildContext c) async {
     final site = TextEditingController(), task = TextEditingController();
     var when = DateTime.now().add(const Duration(hours: 1));
-    String? who = st.users.isEmpty ? null : st.users.first.name;
+    String? whoId = st.users.isEmpty ? null : st.users.first.id;
     String? err;
     await showDialog(
       context: c,
@@ -138,10 +138,10 @@ class _BakimPageState extends State<BakimPage> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                initialValue: who,
+                initialValue: whoId,
                 decoration: const InputDecoration(labelText: 'Görevli'),
-                items: [for (final u in st.users) DropdownMenuItem(value: u.name, child: Text(u.name))],
-                onChanged: (v) => set(() => who = v),
+                items: [for (final u in st.users) DropdownMenuItem(value: u.id, child: Text(u.name))],
+                onChanged: (v) => set(() => whoId = v),
               ),
               if (err != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err!, style: TextStyle(color: Theme.of(d).colorScheme.error))),
             ]),
@@ -150,12 +150,22 @@ class _BakimPageState extends State<BakimPage> {
             TextButton(onPressed: () => Navigator.pop(d), child: const Text('Vazgeç')),
             FilledButton(
               onPressed: () async {
-                final e = await st.addJob(MaintenanceJob(id: '', site: site.text.trim(), task: task.text.trim(), assignee: who ?? '-', when: when));
+                final selected = st.users.where((u) => u.id == whoId);
+                final assigneeName = selected.isNotEmpty ? selected.first.name : '-';
+                final e = await st.addJob(MaintenanceJob(
+                  id: '',
+                  site: site.text.trim(),
+                  task: task.text.trim(),
+                  assignee: assigneeName,
+                  assigneeId: whoId,
+                  when: when,
+                ));
+                if (!d.mounted) return;
                 if (e != null) {
                   set(() => err = e);
                   return;
                 }
-                if (d.mounted) Navigator.pop(d);
+                Navigator.pop(d);
               },
               child: const Text('Kaydet'),
             ),

@@ -15,7 +15,7 @@ class Donut extends CustomPainter {
     var a = -pi / 2;
     for (var i = 0; i < v.length; i++) {
       final sw = t == 0 ? 0.0 : 2 * pi * v[i] / t;
-      c.drawArc(r, a, sw, false, Paint()..style = PaintingStyle.stroke..strokeWidth = 26..color = catColors[i]);
+      c.drawArc(r, a, sw, false, Paint()..style = PaintingStyle.stroke..strokeWidth = 26..color = catColors[i % catColors.length]);
       a += sw;
     }
   }
@@ -33,9 +33,10 @@ class HomePage extends StatelessWidget {
   Widget _icerik(BuildContext c) {
     if (!st.isAdmin) return const WorkerHome();
     final cs = Theme.of(c).colorScheme;
-    final sums = [for (final k in cats) st.catSum(k)];
+    final catList = st.categories;
+    final sums = [for (final k in catList) st.catSum(k)];
     final tot = st.total;
-    final top = sums.indexOf(sums.reduce(max));
+    final top = sums.isEmpty ? -1 : sums.indexOf(sums.reduce(max));
     final now = DateTime.now();
     const ay = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
     return LayoutBuilder(builder: (c, k) {
@@ -65,7 +66,7 @@ class HomePage extends StatelessWidget {
           stat('Toplam Ürün', '$tot', '${st.items.length} çeşit kayıtlı', Icons.inventory_2_outlined, onTap: () => st.go('stock')),
           stat('Kritik Stok', '${st.low.length}', 'Hemen kontrol edin', Icons.warning_amber_rounded,
               sc: Colors.redAccent, onTap: () => showModalBottomSheet(context: c, builder: (_) => const Alerts())),
-          stat('Kategori', '${cats.length}', 'Aktif kategori', Icons.category_outlined),
+          stat('Kategori', '${catList.length}', 'Aktif kategori', Icons.category_outlined),
         ]),
         const SizedBox(height: 16),
         box(
@@ -98,15 +99,15 @@ class HomePage extends StatelessWidget {
               SizedBox(
                 width: 220,
                 child: Column(children: [
-                  for (var i = 0; i < cats.length; i++)
+                  for (var i = 0; i < catList.length; i++)
                     InkWell(
-                      onTap: () => st.go('stock', cat: cats[i]),
+                      onTap: () => st.go('stock', cat: catList[i]),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 7),
                         child: Row(children: [
-                          CircleAvatar(radius: 5, backgroundColor: catColors[i]),
+                          CircleAvatar(radius: 5, backgroundColor: catColors[i % catColors.length]),
                           const SizedBox(width: 10),
-                          Expanded(child: Text(cats[i])),
+                          Expanded(child: Text(catList[i])),
                           Text('%${tot == 0 ? 0 : (sums[i] * 100 / tot).round()}', style: const TextStyle(fontWeight: FontWeight.w700)),
                         ]),
                       ),
@@ -114,21 +115,23 @@ class HomePage extends StatelessWidget {
                 ]),
               ),
             ]),
-            const SizedBox(height: 16),
-            InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => st.go('stock', cat: cats[top]),
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: catColors[1].withValues(alpha: .18), borderRadius: BorderRadius.circular(14)),
-                child: Row(children: [
-                  const Icon(Icons.trending_up),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text('En yoğun kategori: ${cats[top]}\nToplam stoğun %${tot == 0 ? 0 : (sums[top] * 100 / tot).round()}\'i oluşturuyor.')),
-                  const Icon(Icons.arrow_forward),
-                ]),
+            if (top >= 0) ...[
+              const SizedBox(height: 16),
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => st.go('stock', cat: catList[top]),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: catColors[1].withValues(alpha: .18), borderRadius: BorderRadius.circular(14)),
+                  child: Row(children: [
+                    const Icon(Icons.trending_up),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text('En yoğun kategori: ${catList[top]}\nToplam stoğun %${tot == 0 ? 0 : (sums[top] * 100 / tot).round()}\'i oluşturuyor.')),
+                    const Icon(Icons.arrow_forward),
+                  ]),
+                ),
               ),
-            ),
+            ],
           ]),
         ),
       ]);
@@ -192,11 +195,11 @@ class WorkerHome extends StatelessWidget {
           const Text('Kategoriler', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
           Wrap(spacing: 10, runSpacing: 10, children: [
-            for (var i = 0; i < cats.length; i++)
+            for (var i = 0; i < st.categories.length; i++)
               ActionChip(
-                avatar: Icon(catIcons[i], size: 18, color: catColors[i]),
-                label: Text('${cats[i]} • ${st.catSum(cats[i])}'),
-                onPressed: () => st.go('stock', cat: cats[i]),
+                avatar: Icon(catIcons[i % catIcons.length], size: 18, color: catColors[i % catColors.length]),
+                label: Text('${st.categories[i]} • ${st.catSum(st.categories[i])}'),
+                onPressed: () => st.go('stock', cat: st.categories[i]),
               ),
           ]),
         ])),

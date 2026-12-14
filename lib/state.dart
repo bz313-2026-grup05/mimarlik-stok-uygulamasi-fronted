@@ -17,6 +17,7 @@ class AppState extends ChangeNotifier {
   String? filter;
   String? error;
   bool loading = false;
+  List<String> categories = List<String>.from(cats);
   List<Product> items = [];
   List<User> users = [];
   List<MaintenanceJob> jobs = [];
@@ -63,6 +64,7 @@ class AppState extends ChangeNotifier {
       await repo.logout();
     } catch (_) {}
     user = null;
+    categories = List<String>.from(cats);
     items = [];
     users = [];
     jobs = [];
@@ -76,15 +78,51 @@ class AppState extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
+      final fetchedCats = await repo.categories();
       items = await repo.products();
+      final mergedCats = List<String>.from(fetchedCats);
+      for (final p in items) {
+        if (p.cat.isNotEmpty && !mergedCats.contains(p.cat)) {
+          mergedCats.add(p.cat);
+        }
+      }
+      categories = mergedCats;
       jobs = await repo.jobs();
       if (isAdmin) users = await repo.users();
       error = null;
     } catch (e) {
       error = _msg(e);
     }
+    await _loadSettings();
     loading = false;
     notifyListeners();
+  }
+
+  /// Ayar senkronu ana veri yüklemesini bozmaz.
+  Future<void> _loadSettings() async {
+    try {
+      final s = await repo.fetchUserSettings();
+      if (s != null) {
+        mode = s.darkThemeEnabled ? ThemeMode.dark : ThemeMode.light;
+        textScale = s.textScale;
+        badge = s.criticalStockBadgeEnabled;
+      }
+    } catch (e) {
+      debugPrint('Kullanıcı ayarları alınamadı: $e');
+    }
+    if (isAdmin) {
+      try {
+        final d = await repo.fetchDefaultMinStock();
+        if (d != null) defaultMin = max(1, d);
+      } catch (e) {
+        debugPrint('Varsayılan minimum stok alınamadı: $e');
+      }
+    }
+  }
+
+  void _sync(Future<void> Function() f) {
+    if (user == null) return;
+    f().catchError((Object e) => debugPrint('Ayar senkronu başarısız: $e'));
   }
 
   void go(String t, {String? cat}) {
@@ -94,13 +132,27 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- Kategoriler ----
+  Future<bool> addCategory(String name) async {
+    if (!isAdmin) throw ApiException('Bu işlem için yetkiniz yok.');
+    final created = await repo.createCategory(name.trim());
+    if (!categories.any((x) => x.toLowerCase() == created.toLowerCase())) {
+      categories = [...categories, created];
+    }
+    notifyListeners();
+    return true;
+  }
+
   // ---- Stok ----
   Future<void> setQty(Product p, int q) async {
     final old = p.qty;
-    p.qty = max(0, q);
+    final next = max(0, q);
+    final delta = next - old;
+    if (delta == 0) return;
+    p.qty = next;
     notifyListeners();
     try {
-      await repo.setQuantity(p.id, p.qty);
+      await repo.setQuantity(p.id, next, delta: delta);
     } catch (e) {
       p.qty = old;
       _fail(e);
@@ -111,7 +163,11 @@ class AppState extends ChangeNotifier {
   Future<bool> add(Product p) async {
     if (!isAdmin) return false;
     try {
-      items.add(await repo.createProduct(p));
+      final created = await repo.createProduct(p);
+      items.add(created);
+      if (created.cat.isNotEmpty && !categories.contains(created.cat)) {
+        categories = [...categories, created.cat];
+      }
       notifyListeners();
       return true;
     } catch (e) {
@@ -233,22 +289,27 @@ class AppState extends ChangeNotifier {
   void setBadge(bool v) {
     badge = v;
     notifyListeners();
+    _sync(() => repo.updateUserSettings(criticalStockBadgeEnabled: v));
   }
 
   void setTextScale(double v) {
     textScale = v;
     notifyListeners();
+    _sync(() => repo.updateUserSettings(fontSize: UserSettings.scaleToApi(v)));
   }
 
   void setDefaultMin(int v) {
     defaultMin = max(1, v);
     notifyListeners();
+    final level = defaultMin;
+    if (isAdmin) _sync(() => repo.updateDefaultMinStock(level));
   }
 
   void setTheme(bool dark) {
     mode = dark ? ThemeMode.dark : ThemeMode.light;
     notifyListeners();
+    _sync(() => repo.updateUserSettings(darkThemeEnabled: dark));
   }
 }
 
-final st = AppState(useMock ? MockRepository() : ApiRepository(baseUrl));
+AppState st = AppState(useMock ? MockRepository() : ApiRepository(baseUrl));
