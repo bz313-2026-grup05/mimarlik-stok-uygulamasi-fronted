@@ -1,251 +1,139 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:http/http.dart' as http;
 import '../models.dart';
 import 'repository.dart';
 
-/// Gerçek REST API bağlantısı (peyzaj-takip-server Spring Boot backend ile tam uyumlu).
-/// Beklenen uç noktalar için README_BACKEND.md dosyasına bak.
+/// Gerçek sunucuyla konuşan veri katmanı. Uç noktalar değişirse sadece bu dosyaya dokun.
 class ApiRepository implements Repository {
-  final String base;
+  final String baseUrl;
   final http.Client _client;
   String? _token;
-  final Map<String, int> _categoryIds = {};
-  final Map<String, int> _productQuantities = {};
 
-  ApiRepository(this.base, {http.Client? client}) : _client = client ?? http.Client();
+  ApiRepository(this.baseUrl, {http.Client? client}) : _client = client ?? http.Client();
 
-  Future<dynamic> _req(String method, String path, [Object? body]) async {
-    final req = http.Request(method, Uri.parse('$base$path'));
-    req.headers['Content-Type'] = 'application/json';
+  static const _sure = Duration(seconds: 15);
+
+  /// Tüm istekler buradan geçer: token ekler, JSON çözer, hataları ApiException'a çevirir.
+  Future<dynamic> _send(String method, String path, [Map<String, dynamic>? body]) async {
+    final req = http.Request(method, Uri.parse('$baseUrl$path'));
+    req.headers['Accept'] = 'application/json';
     if (_token != null) req.headers['Authorization'] = 'Bearer $_token';
-    if (body != null) req.body = jsonEncode(body);
-    http.Response r;
+    if (body != null) {
+      req.headers['Content-Type'] = 'application/json; charset=utf-8';
+      req.body = jsonEncode(body);
+    }
+
+    final http.Response r;
     try {
-      r = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 15)));
-    } on SocketException {
-      throw ApiException('Sunucuya ulaşılamadı. İnternet veya adresi kontrol et.');
+      r = await _client.send(req).then(http.Response.fromStream).timeout(_sure);
     } on TimeoutException {
-      throw ApiException('Sunucu zaman aşımına uğradı.');
+      throw const ApiException('Sunucu zamanında yanıt vermedi. Tekrar dene.');
+    } catch (_) {
+      throw const ApiException('Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.');
     }
-    final text = utf8.decode(r.bodyBytes);
-    if (r.statusCode >= 200 && r.statusCode < 300) return text.isEmpty ? null : jsonDecode(text);
-    var msg = 'İşlem başarısız (${r.statusCode}).';
-    if (r.statusCode == 401) msg = 'Oturum geçersiz veya bilgiler hatalı.';
-    if (r.statusCode == 403) msg = 'Bu işlem için yetkiniz yok.';
-    try {
-      final j = jsonDecode(text);
-      if (j is Map) {
-        final ve = j['validationErrors'];
-        if (ve is Map && ve.isNotEmpty) {
-          msg = '${ve.values.first}';
-        } else if (j['message'] != null && '${j['message']}'.isNotEmpty) {
-          msg = '${j['message']}';
-        }
+
+    final ok = r.statusCode >= 200 && r.statusCode < 300;
+    dynamic data;
+    if (r.bodyBytes.isNotEmpty) {
+      try {
+        data = jsonDecode(utf8.decode(r.bodyBytes)); // Türkçe karakterler için utf8
+      } on FormatException {
+        if (ok) throw ApiException('Sunucudan beklenmeyen bir yanıt geldi.', r.statusCode);
       }
-    } catch (_) {}
-    throw ApiException(msg);
-  }
-
-  List<Map<String, dynamic>> _list(dynamic d) => (d as List).cast<Map<String, dynamic>>();
-
-  String _localIso(DateTime dt) {
-    final l = dt.toLocal();
-    String p2(int n) => n.toString().padLeft(2, '0');
-    return '${l.year.toString().padLeft(4, '0')}-${p2(l.month)}-${p2(l.day)}T${p2(l.hour)}:${p2(l.minute)}:${p2(l.second)}';
-  }
-
-  Future<int> _resolveCategoryId(String name, {int? fallbackId}) async {
-    if (fallbackId != null) return fallbackId;
-    var id = _categoryIds[name] ?? _categoryIds[name.toLowerCase()];
-    if (id == null) {
-      await categories();
-      id = _categoryIds[name] ?? _categoryIds[name.toLowerCase()];
     }
-    if (id == null) throw ApiException('Kategori bulunamadı: $name');
-    return id;
+    if (ok) return data;
+
+    final m = data is Map ? data['message'] : null;
+    throw ApiException(m is String && m.isNotEmpty ? m : _varsayilanMesaj(r.statusCode), r.statusCode);
   }
 
+  String _varsayilanMesaj(int kod) => switch (kod) {
+        401 => 'E-posta veya şifre hatalı.',
+        403 => 'Bu işlem için yetkiniz yok.',
+        404 => 'Kayıt bulunamadı.',
+        409 => 'Bu kayıt zaten var.',
+        >= 500 => 'Sunucuda bir hata oluştu. Daha sonra tekrar dene.',
+        _ => 'İşlem yapılamadı (kod $kod).',
+      };
+
+  Future<List<T>> _liste<T>(String path, T Function(Map<String, dynamic>) f) async {
+    final d = await _send('GET', path) as List;
+    return [for (final e in d) f(e as Map<String, dynamic>)];
+  }
+
+  String _id(String id) => Uri.encodeComponent(id);
+
+  // ---- Oturum ----
   @override
-  Future<User> login(String username, String password) async {
-    final d = await _req('POST', '/auth/login', {'email': username, 'password': password});
-    _token = '${d['token']}';
-    return User.fromJson(d['user'] as Map<String, dynamic>);
+  Future<User> login(String email, String password) async {
+    _token = null; // eski token giriş isteğine eklenmesin
+    final d = await _send('POST', '/auth/login', {'email': email, 'password': password}) as Map<String, dynamic>;
+    final u = User.fromJson(d['user'] as Map<String, dynamic>);
+    _token = d['token'] as String;
+    return u;
   }
 
   @override
   Future<void> logout() async {
-    _token = null;
-    _categoryIds.clear();
-    _productQuantities.clear();
-  }
-
-  @override
-  Future<List<String>> categories() async {
-    final rows = _list(await _req('GET', '/categories?active=true'));
-    _categoryIds.clear();
-    final names = <String>[];
-    for (final row in rows) {
-      final name = '${row['name']}';
-      final id = (row['id'] as num?)?.toInt();
-      if (id != null) {
-        _categoryIds[name] = id;
-        _categoryIds[name.toLowerCase()] = id;
-      }
-      names.add(name);
-    }
-    return names;
-  }
-
-  @override
-  Future<String> createCategory(String name) async {
-    final row = await _req('POST', '/categories', {'name': name.trim()}) as Map<String, dynamic>;
-    final createdName = '${row['name']}';
-    final id = (row['id'] as num?)?.toInt();
-    if (id != null) {
-      _categoryIds[createdName] = id;
-      _categoryIds[createdName.toLowerCase()] = id;
-    }
-    return createdName;
-  }
-
-  @override
-  Future<List<Product>> products() async {
-    final list = _list(await _req('GET', '/stocks?active=true')).map(Product.fromJson).toList();
-    _productQuantities.clear();
-    for (final p in list) {
-      _productQuantities[p.id] = p.qty;
-      if (p.categoryId != null && p.cat.isNotEmpty) {
-        _categoryIds[p.cat] = p.categoryId!;
-        _categoryIds[p.cat.toLowerCase()] = p.categoryId!;
-      }
-    }
-    return list;
-  }
-
-  @override
-  Future<Product> createProduct(Product p) async {
-    final catId = await _resolveCategoryId(p.cat, fallbackId: p.categoryId);
-    final created = Product.fromJson(await _req('POST', '/stocks', {
-      'name': p.name,
-      'categoryId': catId,
-      'quantity': p.qty,
-      'minStockLevel': p.min,
-      'isActive': true,
-    }) as Map<String, dynamic>);
-    _productQuantities[created.id] = created.qty;
-    return created;
-  }
-
-  @override
-  Future<void> updateProduct(Product p) async {
-    final catId = await _resolveCategoryId(p.cat, fallbackId: p.categoryId);
-    final updated = Product.fromJson(await _req('PUT', '/stocks/${p.id}', {
-      'name': p.name,
-      'categoryId': catId,
-      'quantity': p.qty,
-      'minStockLevel': p.min,
-      'isActive': true,
-    }) as Map<String, dynamic>);
-    p.categoryId = updated.categoryId;
-    _productQuantities[p.id] = updated.qty;
-  }
-
-  @override
-  Future<void> deleteProduct(String id) async {
-    await _req('DELETE', '/stocks/$id');
-    _productQuantities.remove(id);
-  }
-
-  @override
-  Future<void> setQuantity(String id, int qty, {int? delta}) async {
-    final diff = delta ?? (qty - (_productQuantities[id] ?? qty));
-    if (diff == 0) return;
-    final res = await _req('PATCH', '/stocks/$id/quantity', {'amount': diff});
-    if (res is Map<String, dynamic> && res['quantity'] is num) {
-      _productQuantities[id] = (res['quantity'] as num).round();
-    } else {
-      _productQuantities[id] = qty;
+    try {
+      await _send('POST', '/auth/logout');
+    } finally {
+      _token = null;
     }
   }
 
+  // ---- Kategoriler ----
   @override
-  Future<List<User>> users() async => _list(await _req('GET', '/users')).map(User.fromJson).toList();
+  Future<List<StockCategory>> categories() => _liste('/categories', StockCategory.fromJson);
 
   @override
-  Future<User> createUser(String name, String username, String password, Role role) async =>
-      User.fromJson(await _req('POST', '/users', {
-        'fullName': name,
-        'email': username,
-        'password': password,
-        'role': role == Role.admin ? 'ADMIN' : 'STAFF',
-      }) as Map<String, dynamic>);
+  Future<StockCategory> createCategory(String name) async =>
+      StockCategory.fromJson(await _send('POST', '/categories', {'name': name}) as Map<String, dynamic>);
+
+  // ---- Ürünler ----
+  @override
+  Future<List<Product>> products() => _liste('/products', Product.fromJson);
 
   @override
-  Future<void> setPassword(String id, String password) =>
-      _req('PUT', '/users/$id/password', {'password': password});
+  Future<Product> createProduct(Product p) async =>
+      Product.fromJson(await _send('POST', '/products', p.toJson()) as Map<String, dynamic>);
 
   @override
-  Future<void> deleteUser(String id) => _req('DELETE', '/users/$id');
+  Future<void> updateProduct(Product p) => _send('PUT', '/products/${_id(p.id)}', p.toJson());
 
   @override
-  Future<List<MaintenanceJob>> jobs() async =>
-      _list(await _req('GET', '/projects')).map(MaintenanceJob.fromJson).toList();
+  Future<void> setQuantity(String id, int quantity) => _send('PATCH', '/products/${_id(id)}/quantity', {'quantity': quantity});
 
   @override
-  Future<MaintenanceJob> createJob(MaintenanceJob j) async {
-    final assignedId = int.tryParse(j.assigneeId ?? '');
-    if (assignedId == null) {
-      throw ApiException('Görevli çalışan seçilmelidir.');
-    }
-    return MaintenanceJob.fromJson(await _req('POST', '/projects', {
-      'name': j.site,
-      'description': j.task,
-      'scheduledDateTime': _localIso(j.when),
-      'status': MaintenanceJob.statusToApi(j.status),
-      'assignedUserId': assignedId,
-    }) as Map<String, dynamic>);
-  }
+  Future<void> deleteProduct(String id) => _send('DELETE', '/products/${_id(id)}');
+
+  // ---- Çalışanlar ----
+  @override
+  Future<List<User>> users() => _liste('/users', User.fromJson);
+
+  @override
+  Future<User> createUser(String name, String email, String password, Role role) async => User.fromJson(
+      await _send('POST', '/users', {'name': name, 'email': email, 'password': password, 'role': role.name}) as Map<String, dynamic>);
+
+  @override
+  Future<void> setPassword(String id, String password) => _send('PUT', '/users/${_id(id)}/password', {'password': password});
+
+  @override
+  Future<void> deleteUser(String id) => _send('DELETE', '/users/${_id(id)}');
+
+  // ---- Bakım ----
+  @override
+  Future<List<MaintenanceJob>> jobs() => _liste('/jobs', MaintenanceJob.fromJson);
+
+  @override
+  Future<MaintenanceJob> createJob(MaintenanceJob j) async =>
+      MaintenanceJob.fromJson(await _send('POST', '/jobs', j.toJson()) as Map<String, dynamic>);
 
   @override
   Future<void> setJobStatus(String id, JobStatus s) =>
-      _req('PATCH', '/projects/$id/status?status=${MaintenanceJob.statusToApi(s)}');
+      _send('PATCH', '/jobs/${_id(id)}/status', {'status': MaintenanceJob.statusToApi(s)});
 
   @override
-  Future<void> deleteJob(String id) => _req('DELETE', '/projects/$id');
-
-  @override
-  Future<UserSettings?> fetchUserSettings() async {
-    final d = await _req('GET', '/settings/me');
-    if (d is Map<String, dynamic>) return UserSettings.fromJson(d);
-    return null;
-  }
-
-  @override
-  Future<void> updateUserSettings({
-    bool? darkThemeEnabled,
-    String? fontSize,
-    bool? criticalStockBadgeEnabled,
-  }) async {
-    final body = <String, dynamic>{};
-    if (darkThemeEnabled != null) body['darkThemeEnabled'] = darkThemeEnabled;
-    if (fontSize != null) body['fontSize'] = fontSize;
-    if (criticalStockBadgeEnabled != null) body['criticalStockBadgeEnabled'] = criticalStockBadgeEnabled;
-    if (body.isEmpty) return;
-    await _req('PATCH', '/settings/me', body);
-  }
-
-  @override
-  Future<int?> fetchDefaultMinStock() async {
-    final d = await _req('GET', '/settings/stock-defaults');
-    if (d is Map<String, dynamic> && d['defaultMinStockLevel'] is num) {
-      return (d['defaultMinStockLevel'] as num).toInt();
-    }
-    return null;
-  }
-
-  @override
-  Future<void> updateDefaultMinStock(int level) =>
-      _req('PATCH', '/settings/stock-defaults', {'defaultMinStockLevel': level});
+  Future<void> deleteJob(String id) => _send('DELETE', '/jobs/${_id(id)}');
 }

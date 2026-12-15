@@ -4,7 +4,6 @@ import 'config.dart';
 import 'models.dart';
 import 'validators.dart';
 import 'data/repository.dart';
-import 'data/mock_repository.dart';
 import 'data/api_repository.dart';
 
 class AppState extends ChangeNotifier {
@@ -17,12 +16,14 @@ class AppState extends ChangeNotifier {
   String? filter;
   String? error;
   bool loading = false;
-  List<String> categories = List<String>.from(cats);
+  List<StockCategory> categories = [];
   List<Product> items = [];
   List<User> users = [];
   List<MaintenanceJob> jobs = [];
 
   bool get isAdmin => user?.role == Role.admin;
+  List<String> get cats => [for (final k in categories) k.name];
+  int catIndex(String c) => categories.indexWhere((k) => k.name == c);
   int get total => items.fold(0, (a, p) => a + p.qty);
   List<Product> get low => items.where((p) => p.low).toList();
   int catSum(String c) => items.where((p) => p.cat == c).fold(0, (a, p) => a + p.qty);
@@ -35,7 +36,18 @@ class AppState extends ChangeNotifier {
         ('settings', 'Ayarlar', Icons.settings_outlined),
       ];
 
-  String _msg(Object e) => e is ApiException ? e.message : 'Beklenmeyen bir hata oluştu.';
+  String _msg(Object e) {
+    if (e is! ApiException) return 'Beklenmeyen bir hata oluştu.';
+    if (e.status == 401 && user != null) {
+      // Token geçersiz veya süresi dolmuş: giriş ekranına dön
+      _temizle();
+      error = 'Oturumunun süresi doldu. Tekrar giriş yap.';
+      notifyListeners();
+      return error!;
+    }
+    return e.message;
+  }
+
   void _fail(Object e) {
     error = _msg(e);
     notifyListeners();
@@ -48,6 +60,7 @@ class AppState extends ChangeNotifier {
 
   // ---- Oturum ----
   Future<String?> login(String u, String p) async {
+    error = null;
     try {
       user = await repo.login(u.trim(), p);
     } catch (e) {
@@ -63,14 +76,18 @@ class AppState extends ChangeNotifier {
     try {
       await repo.logout();
     } catch (_) {}
+    _temizle();
+    notifyListeners();
+  }
+
+  void _temizle() {
     user = null;
-    categories = List<String>.from(cats);
+    categories = [];
     items = [];
     users = [];
     jobs = [];
     filter = null;
     error = null;
-    notifyListeners();
   }
 
   /// Sunucudan tüm verileri yeniden çeker.
@@ -78,51 +95,16 @@ class AppState extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
-      final fetchedCats = await repo.categories();
+      categories = await repo.categories();
       items = await repo.products();
-      final mergedCats = List<String>.from(fetchedCats);
-      for (final p in items) {
-        if (p.cat.isNotEmpty && !mergedCats.contains(p.cat)) {
-          mergedCats.add(p.cat);
-        }
-      }
-      categories = mergedCats;
       jobs = await repo.jobs();
       if (isAdmin) users = await repo.users();
       error = null;
     } catch (e) {
       error = _msg(e);
     }
-    await _loadSettings();
     loading = false;
     notifyListeners();
-  }
-
-  /// Ayar senkronu ana veri yüklemesini bozmaz.
-  Future<void> _loadSettings() async {
-    try {
-      final s = await repo.fetchUserSettings();
-      if (s != null) {
-        mode = s.darkThemeEnabled ? ThemeMode.dark : ThemeMode.light;
-        textScale = s.textScale;
-        badge = s.criticalStockBadgeEnabled;
-      }
-    } catch (e) {
-      debugPrint('Kullanıcı ayarları alınamadı: $e');
-    }
-    if (isAdmin) {
-      try {
-        final d = await repo.fetchDefaultMinStock();
-        if (d != null) defaultMin = max(1, d);
-      } catch (e) {
-        debugPrint('Varsayılan minimum stok alınamadı: $e');
-      }
-    }
-  }
-
-  void _sync(Future<void> Function() f) {
-    if (user == null) return;
-    f().catchError((Object e) => debugPrint('Ayar senkronu başarısız: $e'));
   }
 
   void go(String t, {String? cat}) {
@@ -132,27 +114,28 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---- Kategoriler ----
-  Future<bool> addCategory(String name) async {
-    if (!isAdmin) throw ApiException('Bu işlem için yetkiniz yok.');
-    final created = await repo.createCategory(name.trim());
-    if (!categories.any((x) => x.toLowerCase() == created.toLowerCase())) {
-      categories = [...categories, created];
+  // ---- Kategoriler (admin) ----
+  Future<String?> addCategory(String name) async {
+    if (!isAdmin) return 'Bu işlem için yetkiniz yok.';
+    final n = name.trim();
+    if (n.isEmpty) return 'Kategori adı boş olamaz.';
+    if (cats.any((k) => kucukHarf(k) == kucukHarf(n))) return 'Bu kategori zaten var.';
+    try {
+      categories.add(await repo.createCategory(n));
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return _msg(e);
     }
-    notifyListeners();
-    return true;
   }
 
   // ---- Stok ----
   Future<void> setQty(Product p, int q) async {
     final old = p.qty;
-    final next = max(0, q);
-    final delta = next - old;
-    if (delta == 0) return;
-    p.qty = next;
+    p.qty = max(0, q);
     notifyListeners();
     try {
-      await repo.setQuantity(p.id, next, delta: delta);
+      await repo.setQuantity(p.id, p.qty);
     } catch (e) {
       p.qty = old;
       _fail(e);
@@ -163,11 +146,7 @@ class AppState extends ChangeNotifier {
   Future<bool> add(Product p) async {
     if (!isAdmin) return false;
     try {
-      final created = await repo.createProduct(p);
-      items.add(created);
-      if (created.cat.isNotEmpty && !categories.contains(created.cat)) {
-        categories = [...categories, created.cat];
-      }
+      items.add(await repo.createProduct(p));
       notifyListeners();
       return true;
     } catch (e) {
@@ -189,14 +168,18 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> edit(Product p) async {
-    if (!isAdmin) return;
+  Future<bool> edit(Product p) async {
+    if (!isAdmin) return false;
     try {
       await repo.updateProduct(p);
+      final i = items.indexWhere((x) => x.id == p.id);
+      if (i >= 0) items[i] = p;
       notifyListeners();
+      return true;
     } catch (e) {
+      if (e is! ApiException || e.status != 401) await refresh(); // önce yenile, yoksa hata mesajını siler
       _fail(e);
-      await refresh();
+      return false;
     }
   }
 
@@ -245,6 +228,8 @@ class AppState extends ChangeNotifier {
   Future<String?> addJob(MaintenanceJob j) async {
     if (!isAdmin) return 'Bu işlem için yetkiniz yok.';
     if (j.site.trim().isEmpty || j.task.trim().isEmpty) return 'Yer ve yapılacak iş boş olamaz.';
+    final n = DateTime.now();
+    if (j.when.isBefore(DateTime(n.year, n.month, n.day, n.hour, n.minute))) return 'Geçmiş bir tarih veya saat seçilemez.';
     try {
       jobs.add(await repo.createJob(j));
       notifyListeners();
@@ -289,27 +274,22 @@ class AppState extends ChangeNotifier {
   void setBadge(bool v) {
     badge = v;
     notifyListeners();
-    _sync(() => repo.updateUserSettings(criticalStockBadgeEnabled: v));
   }
 
   void setTextScale(double v) {
     textScale = v;
     notifyListeners();
-    _sync(() => repo.updateUserSettings(fontSize: UserSettings.scaleToApi(v)));
   }
 
   void setDefaultMin(int v) {
     defaultMin = max(1, v);
     notifyListeners();
-    final level = defaultMin;
-    if (isAdmin) _sync(() => repo.updateDefaultMinStock(level));
   }
 
   void setTheme(bool dark) {
     mode = dark ? ThemeMode.dark : ThemeMode.light;
     notifyListeners();
-    _sync(() => repo.updateUserSettings(darkThemeEnabled: dark));
   }
 }
 
-AppState st = AppState(useMock ? MockRepository() : ApiRepository(baseUrl));
+final st = AppState(ApiRepository(baseUrl));

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'dart:math';
+import 'package:flutter/services.dart';
 import 'models.dart';
 import 'state.dart';
 import 'tema.dart';
@@ -11,365 +11,226 @@ class StockPage extends StatefulWidget {
 }
 
 class _StockPageState extends State<StockPage> {
-  String q = '';
-  bool _savingCategory = false;
+  String ara = '';
 
-  Future<void> addCategoryDialog(BuildContext c) async {
-    if (_savingCategory) return;
-    final ctrl = TextEditingController();
+  // ---- Kategori ekleme (admin) ----
+  Future<void> kategoriDialog(BuildContext c) async {
+    final ad = TextEditingController();
+    var busy = false;
     String? err;
-
-    await showDialog(
+    final ok = await showDialog<bool>(
       context: c,
-      barrierDismissible: !_savingCategory,
-      builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
+      builder: (d) => StatefulBuilder(builder: (d, set) {
+        Future<void> kaydet() async {
+          if (busy) return;
+          set(() {
+            busy = true;
+            err = null;
+          });
+          final e = await st.addCategory(ad.text);
+          if (!d.mounted) return;
+          if (e == null) {
+            Navigator.pop(d, true);
+            return;
+          }
+          set(() {
+            busy = false;
+            err = e;
+          });
+        }
+
+        return AlertDialog(
           title: const Text('Kategori ekle'),
           content: TextField(
-            controller: ctrl,
+            controller: ad,
             autofocus: true,
-            textInputAction: TextInputAction.done,
-            decoration: InputDecoration(
-              labelText: 'Kategori adı',
-              errorText: err,
-            ),
-            onSubmitted: (_) async {
-              await _submitCategory(
-                context: c,
-                dialogContext: d,
-                rawName: ctrl.text,
-                setDialogState: set,
-                onError: (msg) => err = msg,
-              );
-            },
+            maxLength: 40,
+            textCapitalization: TextCapitalization.words,
+            decoration: InputDecoration(labelText: 'Kategori adı', errorText: err),
+            onSubmitted: (_) => kaydet(),
           ),
           actions: [
-            TextButton(
-              onPressed: _savingCategory ? null : () => Navigator.pop(d),
-              child: const Text('Vazgeç'),
-            ),
-            FilledButton(
-              onPressed: _savingCategory
-                  ? null
-                  : () async {
-                      await _submitCategory(
-                        context: c,
-                        dialogContext: d,
-                        rawName: ctrl.text,
-                        setDialogState: set,
-                        onError: (msg) => err = msg,
-                      );
-                    },
-              child: _savingCategory
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Ekle'),
-            ),
+            TextButton(onPressed: busy ? null : () => Navigator.pop(d, false), child: const Text('Vazgeç')),
+            FilledButton(onPressed: busy ? null : kaydet, child: const Text('Ekle')),
           ],
-        ),
-      ),
+        );
+      }),
     );
+    if (ok == true && c.mounted) snack(c, '${ad.text.trim()} kategorisi eklendi.');
   }
 
-  Future<void> _submitCategory({
-    required BuildContext context,
-    required BuildContext dialogContext,
-    required String rawName,
-    required void Function(void Function()) setDialogState,
-    required void Function(String?) onError,
-  }) async {
-    final name = rawName.trim();
-    if (name.isEmpty) {
-      setDialogState(() => onError('Kategori adı boş olamaz.'));
+  // ---- Ürün ekleme / düzenleme (admin). p null ise yeni ürün. ----
+  Future<void> urunDialog(BuildContext c, [Product? p]) async {
+    if (st.cats.isEmpty) {
+      snack(c, 'Önce bir kategori ekle.');
       return;
     }
+    final ad = TextEditingController(text: p?.name);
+    final adet = TextEditingController(text: '${p?.qty ?? 0}');
+    final alt = TextEditingController(text: '${p?.min ?? st.defaultMin}');
+    final ilk = p?.cat ?? st.filter;
+    String? cat = st.cats.contains(ilk) ? ilk : (p == null ? st.cats.first : null);
+    var busy = false;
+    String? err;
 
-    final exists = st.categories.any((x) => x.toLowerCase() == name.toLowerCase());
-    if (exists) {
-      setDialogState(() => onError('Bu kategori zaten mevcut.'));
-      return;
-    }
-
-    setDialogState(() {
-      onError(null);
-      _savingCategory = true;
-    });
-    if (mounted) setState(() {});
-
-    try {
-      // Backend bağlantısı: state / repository üzerinden API isteği atılır
-      final ok = await st.addCategory(name);
-      if (!context.mounted || !dialogContext.mounted) return;
-
-      if (ok) {
-        Navigator.pop(dialogContext);
-        snack(context, '"$name" kategorisi eklendi.');
-      } else {
-        setDialogState(
-            () => onError('Kategori backend tarafında kaydedilemedi.'));
-      }
-    } catch (e) {
-      if (!dialogContext.mounted) return;
-      setDialogState(() => onError('Bağlantı hatası: $e'));
-    } finally {
-      _savingCategory = false;
-      if (mounted) setState(() {});
-    }
-  }
-
-  Future<void> editDialog(BuildContext c, [Product? p]) async {
-    final n = TextEditingController(text: p?.name);
-    final qt = TextEditingController(text: '${p?.qty ?? 0}');
-    final mn = TextEditingController(text: '${p?.min ?? st.defaultMin}');
-    final catList = st.categories;
-    var cat = p?.cat ?? (catList.isNotEmpty ? catList[0] : '');
-    await showDialog(
+    final ok = await showDialog<bool>(
       context: c,
-      builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
+      builder: (d) => StatefulBuilder(builder: (d, set) {
+        Future<void> kaydet() async {
+          final q = int.tryParse(adet.text), m = int.tryParse(alt.text);
+          if (ad.text.trim().isEmpty || cat == null || q == null || m == null) {
+            set(() => err = 'Tüm alanları doldur.');
+            return;
+          }
+          set(() {
+            busy = true;
+            err = null;
+          });
+          final yeni = Product(p?.id ?? '', ad.text.trim(), cat!, q, m);
+          final oldu = p == null ? await st.add(yeni) : await st.edit(yeni);
+          if (!d.mounted) return;
+          if (oldu) {
+            Navigator.pop(d, true);
+            return;
+          }
+          set(() {
+            busy = false;
+            err = st.error ?? 'Kaydedilemedi.';
+          });
+        }
+
+        Widget sayi(TextEditingController t, String etiket) => Expanded(
+              child: TextField(
+                controller: t,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+                decoration: InputDecoration(labelText: etiket),
+              ),
+            );
+
+        return AlertDialog(
           title: Text(p == null ? 'Ürün ekle' : 'Ürünü düzenle'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(
-                  controller: n,
-                  decoration: const InputDecoration(labelText: 'Ürün adı')),
+              const SizedBox(height: 8),
+              TextField(controller: ad, decoration: const InputDecoration(labelText: 'Ürün adı')),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                initialValue: catList.contains(cat)
-                    ? cat
-                    : (catList.isNotEmpty ? catList.first : null),
+                initialValue: cat,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Kategori'),
-                items: [
-                  for (final x in catList)
-                    DropdownMenuItem(value: x, child: Text(x))
-                ],
-                onChanged: (v) => set(() => cat = v!),
+                items: [for (final k in st.cats) DropdownMenuItem(value: k, child: Text(k, overflow: TextOverflow.ellipsis))],
+                onChanged: (v) => set(() => cat = v),
               ),
               const SizedBox(height: 12),
-              TextField(
-                  controller: qt,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Stok miktarı')),
-              const SizedBox(height: 12),
-              TextField(
-                  controller: mn,
-                  keyboardType: TextInputType.number,
-                  decoration:
-                      const InputDecoration(labelText: 'Kritik seviye')),
+              Row(children: [sayi(adet, 'Adet'), const SizedBox(width: 12), sayi(alt, 'Kritik seviye')]),
+              if (err != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err!, style: TextStyle(color: Theme.of(d).colorScheme.error))),
             ]),
           ),
           actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(d), child: const Text('Vazgeç')),
-            FilledButton(
-              onPressed: () {
-                if (n.text.trim().isEmpty || cat.isEmpty) return;
-                final qv = max(0, int.tryParse(qt.text) ?? 0),
-                    mv = max(0, int.tryParse(mn.text) ?? 0);
-                if (p == null) {
-                  st.add(Product('${DateTime.now().microsecondsSinceEpoch}',
-                      n.text.trim(), cat, qv, mv));
-                } else if (st.isAdmin) {
-                  p
-                    ..name = n.text.trim()
-                    ..cat = cat
-                    ..categoryId = null
-                    ..qty = qv
-                    ..min = mv;
-                  st.edit(p);
-                }
-                Navigator.pop(d);
-              },
-              child: const Text('Kaydet'),
-            ),
+            TextButton(onPressed: busy ? null : () => Navigator.pop(d, false), child: const Text('Vazgeç')),
+            FilledButton(onPressed: busy ? null : kaydet, child: const Text('Kaydet')),
           ],
-        ),
-      ),
+        );
+      }),
     );
+    if (ok == true && c.mounted) snack(c, p == null ? 'Ürün eklendi.' : 'Ürün güncellendi.');
   }
 
-  Future<void> qtyDialog(BuildContext c, Product p) async {
-    final t = TextEditingController(text: '${p.qty}');
-    await showDialog(
-      context: c,
-      builder: (d) => AlertDialog(
-        title: Text(p.name),
-        content: TextField(
-            controller: t,
-            keyboardType: TextInputType.number,
-            autofocus: true,
-            decoration: const InputDecoration(labelText: 'Yeni stok miktarı')),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(d), child: const Text('Vazgeç')),
-          FilledButton(
-            onPressed: () {
-              st.setQty(p, int.tryParse(t.text) ?? p.qty);
-              Navigator.pop(d);
-            },
-            child: const Text('Güncelle'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> confirmDelete(BuildContext c, Product p) async {
+  Future<void> sil(BuildContext c, Product p) async {
     final ok = await showDialog<bool>(
       context: c,
       builder: (d) => AlertDialog(
         title: const Text('Ürünü sil'),
-        content: Text('${p.name} stoktan silinsin mi?'),
+        content: Text('${p.name} silinsin mi?'),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(d, false),
-              child: const Text('Vazgeç')),
-          FilledButton(
-              onPressed: () => Navigator.pop(d, true),
-              child: const Text('Sil')),
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Sil')),
         ],
       ),
     );
-    if (ok == true && await st.remove(p) && c.mounted)
-      snack(c, '${p.name} silindi.');
+    if (ok == true && await st.remove(p) && c.mounted) snack(c, 'Ürün silindi.');
   }
 
   @override
-  Widget build(BuildContext ctx) =>
-      ListenableBuilder(listenable: st, builder: (c, _) => _icerik(c));
+  Widget build(BuildContext context) => ListenableBuilder(listenable: st, builder: (c, _) => _icerik(c));
+
+  Widget _kategoriler(BuildContext c) => Wrap(spacing: 8, runSpacing: 8, children: [
+        // En baştaki buton: kategori ekle (sadece admin görür)
+        if (st.isAdmin)
+          ActionChip(
+            avatar: const Icon(Icons.add, size: 18),
+            label: const Text('Kategori ekle'),
+            onPressed: () => kategoriDialog(c),
+          ),
+        ChoiceChip(label: const Text('Tümü'), selected: st.filter == null, onSelected: (_) => st.go('stock')),
+        for (final k in st.cats) ChoiceChip(label: Text(k), selected: st.filter == k, onSelected: (_) => st.go('stock', cat: k)),
+      ]);
+
+  Widget _urun(BuildContext c, Product p) {
+    final renk = catColor(st.catIndex(p.cat));
+    return box(
+      c,
+      p: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      Row(children: [
+        CircleAvatar(backgroundColor: renk.withValues(alpha: .18), child: Icon(catIcon(p.cat), color: renk)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(p.cat, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+            if (p.low) Text('Kritik (alt limit ${p.min})', style: const TextStyle(fontSize: 12, color: Colors.redAccent)),
+          ]),
+        ),
+        IconButton(tooltip: 'Azalt', icon: const Icon(Icons.remove_circle_outline), onPressed: p.qty == 0 ? null : () => st.setQty(p, p.qty - 1)),
+        Text('${p.qty}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.low ? Colors.redAccent : null)),
+        IconButton(tooltip: 'Artır', icon: const Icon(Icons.add_circle_outline), onPressed: () => st.setQty(p, p.qty + 1)),
+        if (st.isAdmin)
+          PopupMenuButton<String>(
+            onSelected: (v) => v == 'e' ? urunDialog(c, p) : sil(c, p),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'e', child: Text('Düzenle')),
+              PopupMenuItem(value: 'd', child: Text('Sil')),
+            ],
+          ),
+      ]),
+    );
+  }
 
   Widget _icerik(BuildContext c) {
-    final cs = Theme.of(c).colorScheme;
-    final list = st.items
-        .where((p) =>
-            (st.filter == null || p.cat == st.filter) &&
-            p.name.toLowerCase().contains(q.toLowerCase()))
-        .toList();
+    final q = kucukHarf(ara.trim());
+    final l = st.items.where((p) => (st.filter == null || p.cat == st.filter) && kucukHarf(p.name).contains(q)).toList();
     return Stack(children: [
       LayoutBuilder(builder: (c, k) {
         final cols = k.maxWidth >= 800 ? 2 : 1;
         final cw = (k.maxWidth - 40 - (cols - 1) * 12) / cols;
-        return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
-            children: [
-              TextField(
-                onChanged: (v) => setState(() => q = v),
-                decoration: const InputDecoration(
-                    hintText: 'Ürün ara', prefixIcon: Icon(Icons.search)),
+        return RefreshIndicator(
+          onRefresh: st.refresh,
+          child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(20, 12, 20, 96), children: [
+            Text('Stoklar', style: Theme.of(c).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            TextField(
+              decoration: const InputDecoration(hintText: 'Ürün ara', prefixIcon: Icon(Icons.search)),
+              onChanged: (v) => setState(() => ara = v),
+            ),
+            const SizedBox(height: 12),
+            _kategoriler(c),
+            const SizedBox(height: 16),
+            if (l.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(32),
+                child: Center(child: st.loading ? const CircularProgressIndicator() : const Text('Gösterilecek ürün yok.')),
               ),
-              const SizedBox(height: 12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [
-                  if (st.isAdmin)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ActionChip(
-                        avatar: const Icon(Icons.add, size: 18),
-                        label: const Text('Kategori ekle'),
-                        onPressed: () => addCategoryDialog(c),
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: const Text('Tümü'),
-                      selected: st.filter == null,
-                      onSelected: (_) => st.go('stock'),
-                    ),
-                  ),
-                  for (final k in st.categories)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(k),
-                        selected: st.filter == k,
-                        onSelected: (_) => st.go('stock', cat: k),
-                      ),
-                    ),
-                ]),
-              ),
-              const SizedBox(height: 12),
-              if (list.isEmpty)
-                const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Center(child: Text('Ürün bulunamadı.'))),
-              Wrap(spacing: 12, runSpacing: 12, children: [
-                for (final p in list)
-                  SizedBox(
-                    width: cw,
-                    child: box(
-                      c,
-                      p: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-                      Row(children: [
-                        CircleAvatar(
-                          backgroundColor: catColors[p.ciOf(st.categories) % catColors.length]
-                              .withValues(alpha: .2),
-                          child: Icon(catIcons[p.ciOf(st.categories) % catIcons.length],
-                              color: catColors[p.ciOf(st.categories) % catColors.length]),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(p.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w700)),
-                                Text(
-                                    p.low
-                                        ? 'Kritik • alt limit ${p.min}'
-                                        : p.cat,
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        color:
-                                            p.low ? Colors.redAccent : null)),
-                              ]),
-                        ),
-                        IconButton(
-                            icon: const Icon(Icons.remove_circle_outline),
-                            onPressed: () => st.setQty(p, p.qty - 1)),
-                        InkWell(
-                            onTap: () => qtyDialog(c, p),
-                            child: Padding(
-                                padding: const EdgeInsets.all(4),
-                                child: Text('${p.qty}',
-                                    style: TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w800,
-                                        color: cs.primary)))),
-                        IconButton(
-                            icon: const Icon(Icons.add_circle_outline),
-                            onPressed: () => st.setQty(p, p.qty + 1)),
-                        if (st.isAdmin)
-                          PopupMenuButton<String>(
-                            onSelected: (v) => v == 'e'
-                                ? editDialog(c, p)
-                                : confirmDelete(c, p),
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(value: 'e', child: Text('Düzenle')),
-                              PopupMenuItem(value: 'd', child: Text('Sil'))
-                            ],
-                          ),
-                      ]),
-                    ),
-                  ),
-              ]),
-            ]);
+            Wrap(spacing: 12, runSpacing: 12, children: [for (final p in l) SizedBox(width: cw, child: _urun(c, p))]),
+          ]),
+        );
       }),
       if (st.isAdmin)
         Positioned(
-            right: 20,
-            bottom: 20,
-            child: FloatingActionButton.extended(
-                onPressed: () => editDialog(c),
-                icon: const Icon(Icons.add),
-                label: const Text('Ürün ekle'))),
+          right: 20,
+          bottom: 20,
+          child: FloatingActionButton.extended(onPressed: () => urunDialog(c), icon: const Icon(Icons.add), label: const Text('Ürün ekle')),
+        ),
     ]);
   }
 }

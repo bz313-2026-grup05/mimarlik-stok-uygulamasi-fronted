@@ -41,6 +41,7 @@ class _LoginState extends State<Login> {
   @override
   Widget build(BuildContext c) {
     final cs = Theme.of(c).colorScheme;
+    final mesaj = err ?? st.error; // st.error: oturum süresi dolduysa
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -88,15 +89,13 @@ class _LoginState extends State<Login> {
                         suffixIcon: IconButton(icon: Icon(hide ? Icons.visibility_off : Icons.visibility), onPressed: () => setState(() => hide = !hide)),
                       ),
                     ),
-                    if (err != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err!, style: TextStyle(color: cs.error))),
+                    if (mesaj != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(mesaj, style: TextStyle(color: cs.error))),
                     const SizedBox(height: 20),
                     FilledButton(
                       onPressed: submit,
                       style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
                       child: busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Giriş yap'),
                     ),
-                    const SizedBox(height: 16),
-                    const Text('Demo: admin@makpeyzaj.com / admin123\ncalisan@makpeyzaj.com / 1234', textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
                   ]),
                 ),
               ),

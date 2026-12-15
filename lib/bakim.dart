@@ -13,8 +13,10 @@ class _BakimPageState extends State<BakimPage> {
   int f = 0;
   static const filtreler = ['Bugün', 'Yaklaşan', 'Tamamlanan'];
 
-  bool _same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
-  String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  bool _same(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+  String _hm(DateTime d) =>
+      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
   String fmt(DateTime d) {
     final n = DateTime.now();
@@ -50,10 +52,15 @@ class _BakimPageState extends State<BakimPage> {
       context: c,
       builder: (d) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(title: Text(j.site, style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(j.task)),
+          ListTile(
+              title: Text(j.site,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(j.task)),
           for (final s in JobStatus.values)
             ListTile(
-              leading: Icon(j.status == s ? Icons.radio_button_checked : Icons.radio_button_off),
+              leading: Icon(j.status == s
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_off),
               title: Text(durum(s, Theme.of(c).colorScheme.primary).$1),
               onTap: () {
                 Navigator.pop(d);
@@ -62,7 +69,8 @@ class _BakimPageState extends State<BakimPage> {
             ),
           if (j.status == JobStatus.done)
             ListTile(
-              leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              leading:
+                  const Icon(Icons.delete_outline, color: Colors.redAccent),
               title: const Text('Kaydı sil'),
               onTap: () {
                 Navigator.pop(d);
@@ -81,12 +89,17 @@ class _BakimPageState extends State<BakimPage> {
         title: const Text('Kaydı sil'),
         content: Text('${j.site} - ${j.task} kaydı silinsin mi?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Vazgeç')),
-          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Sil')),
+          TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Vazgeç')),
+          FilledButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('Sil')),
         ],
       ),
     );
-    if (ok == true && await st.removeJob(j) && c.mounted) snack(c, 'Kayıt silindi.');
+    if (ok == true && await st.removeJob(j) && c.mounted)
+      snack(c, 'Kayıt silindi.');
   }
 
   Future<void> hepsiniSil(BuildContext c) async {
@@ -95,16 +108,21 @@ class _BakimPageState extends State<BakimPage> {
       context: c,
       builder: (d) => AlertDialog(
         title: const Text('Tamamlananları temizle'),
-        content: Text('Tamamlanan $n kayıt silinsin mi? Bu işlem geri alınamaz.'),
+        content:
+            Text('Tamamlanan $n kayıt silinsin mi? Bu işlem geri alınamaz.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Vazgeç')),
-          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Hepsini sil')),
+          TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Vazgeç')),
+          FilledButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('Hepsini sil')),
         ],
       ),
     );
     if (ok != true) return;
     for (final j in List.of(liste)) {
-      await st.removeJob(j);
+      if (!await st.removeJob(j)) return; // hata mesajı üstteki çubukta görünür
     }
     if (c.mounted) snack(c, 'Tamamlanan kayıtlar silindi.');
   }
@@ -112,8 +130,9 @@ class _BakimPageState extends State<BakimPage> {
   Future<void> ekleDialog(BuildContext c) async {
     final site = TextEditingController(), task = TextEditingController();
     var when = DateTime.now().add(const Duration(hours: 1));
-    String? whoId = st.users.isEmpty ? null : st.users.first.id;
+    String? who = st.users.isEmpty ? null : st.users.first.name;
     String? err;
+    var busy = false; // çift dokunuşta iki kayıt oluşmasın
     await showDialog(
       context: c,
       builder: (d) => StatefulBuilder(
@@ -121,52 +140,80 @@ class _BakimPageState extends State<BakimPage> {
           title: const Text('Bakım ekle'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: site, decoration: const InputDecoration(labelText: 'Yer / müşteri')),
+              TextField(
+                  controller: site,
+                  decoration:
+                      const InputDecoration(labelText: 'Yer / müşteri')),
               const SizedBox(height: 12),
-              TextField(controller: task, decoration: const InputDecoration(labelText: 'Yapılacak iş')),
+              TextField(
+                  controller: task,
+                  decoration: const InputDecoration(labelText: 'Yapılacak iş')),
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 icon: const Icon(Icons.event),
                 label: Text(fmt(when)),
                 onPressed: () async {
-                  final day = await showDatePicker(context: d, initialDate: when, firstDate: DateTime.now().subtract(const Duration(days: 30)), lastDate: DateTime.now().add(const Duration(days: 365)));
+                  final n = DateTime.now();
+                  final bugun = DateTime(n.year, n.month, n.day);
+                  final day = await showDatePicker(
+                    context: d,
+                    initialDate: when.isBefore(bugun) ? bugun : when,
+                    firstDate: bugun, // geçmiş günler seçilemez
+                    lastDate: bugun.add(const Duration(days: 365)),
+                  );
                   if (day == null || !d.mounted) return;
-                  final t = await showTimePicker(context: d, initialTime: TimeOfDay.fromDateTime(when));
+                  final t =
+                      await zamanSec(d, day, TimeOfDay.fromDateTime(when));
                   if (t == null) return;
-                  set(() => when = DateTime(day.year, day.month, day.day, t.hour, t.minute));
+                  set(() {
+                    err = null;
+                    when = DateTime(
+                        day.year, day.month, day.day, t.hour, t.minute);
+                  });
                 },
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                initialValue: whoId,
+                initialValue: who,
                 decoration: const InputDecoration(labelText: 'Görevli'),
-                items: [for (final u in st.users) DropdownMenuItem(value: u.id, child: Text(u.name))],
-                onChanged: (v) => set(() => whoId = v),
+                items: [
+                  for (final u in st.users)
+                    DropdownMenuItem(value: u.name, child: Text(u.name))
+                ],
+                onChanged: (v) => set(() => who = v),
               ),
-              if (err != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err!, style: TextStyle(color: Theme.of(d).colorScheme.error))),
+              if (err != null)
+                Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(err!,
+                        style:
+                            TextStyle(color: Theme.of(d).colorScheme.error))),
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Vazgeç')),
+            TextButton(
+                onPressed: () => Navigator.pop(d), child: const Text('Vazgeç')),
             FilledButton(
-              onPressed: () async {
-                final selected = st.users.where((u) => u.id == whoId);
-                final assigneeName = selected.isNotEmpty ? selected.first.name : '-';
-                final e = await st.addJob(MaintenanceJob(
-                  id: '',
-                  site: site.text.trim(),
-                  task: task.text.trim(),
-                  assignee: assigneeName,
-                  assigneeId: whoId,
-                  when: when,
-                ));
-                if (!d.mounted) return;
-                if (e != null) {
-                  set(() => err = e);
-                  return;
-                }
-                Navigator.pop(d);
-              },
+              onPressed: busy
+                  ? null
+                  : () async {
+                      set(() => busy = true);
+                      final e = await st.addJob(MaintenanceJob(
+                          id: '',
+                          site: site.text.trim(),
+                          task: task.text.trim(),
+                          assignee: who ?? '-',
+                          when: when));
+                      if (!d.mounted) return;
+                      if (e != null) {
+                        set(() {
+                          busy = false;
+                          err = e;
+                        });
+                        return;
+                      }
+                      Navigator.pop(d);
+                    },
               child: const Text('Kaydet'),
             ),
           ],
@@ -176,81 +223,253 @@ class _BakimPageState extends State<BakimPage> {
   }
 
   @override
-  Widget build(BuildContext ctx) => ListenableBuilder(listenable: st, builder: (c, _) => _icerik(c));
+  Widget build(BuildContext ctx) =>
+      ListenableBuilder(listenable: st, builder: (c, _) => _icerik(c));
 
   Widget _icerik(BuildContext c) {
     final cs = Theme.of(c).colorScheme;
     final acik = st.jobs.where((j) => j.status != JobStatus.done);
     final bugun = acik.where((j) => j.when.isBefore(_yarin)).length;
-    final hafta = acik.where((j) => j.when.isBefore(_yarin.add(const Duration(days: 6)))).length;
+    final hafta = acik
+        .where((j) => j.when.isBefore(_yarin.add(const Duration(days: 6))))
+        .length;
     final l = liste;
     return Stack(children: [
       LayoutBuilder(builder: (c, k) {
         final cols = k.maxWidth >= 800 ? 2 : 1;
         final cw = (k.maxWidth - 40 - (cols - 1) * 12) / cols;
         Widget ozet(String t, int v) => Expanded(
-              child: box(c, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t, style: const TextStyle(fontSize: 12)),
-                Text('$v', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
-                const Text('iş planlı', style: TextStyle(fontSize: 11)),
-              ])),
-            );
-        return ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 96), children: [
-          Text('Bakım', style: Theme.of(c).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, color: cs.primary)),
-          const Text('Planlı bakım işleri'),
-          if (!st.isAdmin) const Padding(padding: EdgeInsets.only(top: 4), child: Text('Salt okunur: bu sayfada değişiklik yapamazsın.', style: TextStyle(fontSize: 12))),
-          const SizedBox(height: 14),
-          Row(children: [ozet('Bugün', bugun), const SizedBox(width: 12), ozet('Bu hafta', hafta)]),
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, children: [
-            for (var i = 0; i < filtreler.length; i++) ChoiceChip(label: Text(filtreler[i]), selected: f == i, onSelected: (_) => setState(() => f = i)),
-          ]),
-          const SizedBox(height: 12),
-          if (st.isAdmin && f == 2 && l.isNotEmpty)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(icon: const Icon(Icons.delete_sweep_outlined), label: const Text('Tamamlananları temizle'), onPressed: () => hepsiniSil(c)),
-            ),
-          if (l.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Center(child: Text('Bu listede iş yok.'))),
-          Wrap(spacing: 12, runSpacing: 12, children: [
-            for (final j in l)
-              SizedBox(
-                width: cw,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: st.isAdmin ? () => durumSecimi(c, j) : null, // çalışan sadece görür
-                  child: box(c, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      CircleAvatar(backgroundColor: durum(j.status, cs.primary).$2.withValues(alpha: .15), child: Icon(Icons.build_outlined, color: durum(j.status, cs.primary).$2)),
-                      const SizedBox(width: 12),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(j.site, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        Text(j.task, style: const TextStyle(fontSize: 12)),
+              child: box(
+                  c,
+                  Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(t, style: const TextStyle(fontSize: 12)),
+                        Text('$v',
+                            style: const TextStyle(
+                                fontSize: 28, fontWeight: FontWeight.w700)),
+                        const Text('iş planlı', style: TextStyle(fontSize: 11)),
                       ])),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(color: durum(j.status, cs.primary).$2.withValues(alpha: .15), borderRadius: BorderRadius.circular(10)),
-                        child: Text(durum(j.status, cs.primary).$1, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: durum(j.status, cs.primary).$2)),
-                      ),
-                      if (st.isAdmin && j.status == JobStatus.done) IconButton(tooltip: 'Sil', icon: const Icon(Icons.delete_outline, color: Colors.redAccent), onPressed: () => sil(c, j)),
-                    ]),
-                    const SizedBox(height: 10),
-                    Row(children: [
-                      const Icon(Icons.schedule, size: 14),
-                      const SizedBox(width: 4),
-                      Text(fmt(j.when), style: const TextStyle(fontSize: 12)),
-                      const SizedBox(width: 16),
-                      const Icon(Icons.person_outline, size: 14),
-                      const SizedBox(width: 4),
-                      Text(j.assignee, style: const TextStyle(fontSize: 12)),
-                    ]),
-                  ])),
+            );
+        return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
+            children: [
+              Text('Bakım',
+                  style: Theme.of(c).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700, color: cs.primary)),
+              const Text('Planlı bakım işleri'),
+              if (!st.isAdmin)
+                const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Text(
+                        'Salt okunur: bu sayfada değişiklik yapamazsın.',
+                        style: TextStyle(fontSize: 12))),
+              const SizedBox(height: 14),
+              Row(children: [
+                ozet('Bugün', bugun),
+                const SizedBox(width: 12),
+                ozet('Bu hafta', hafta)
+              ]),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, children: [
+                for (var i = 0; i < filtreler.length; i++)
+                  ChoiceChip(
+                      label: Text(filtreler[i]),
+                      selected: f == i,
+                      onSelected: (_) => setState(() => f = i)),
+              ]),
+              const SizedBox(height: 12),
+              if (st.isAdmin && f == 2 && l.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                      icon: const Icon(Icons.delete_sweep_outlined),
+                      label: const Text('Tamamlananları temizle'),
+                      onPressed: () => hepsiniSil(c)),
                 ),
-              ),
-          ]),
-        ]);
+              if (l.isEmpty)
+                const Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Center(child: Text('Bu listede iş yok.'))),
+              Wrap(spacing: 12, runSpacing: 12, children: [
+                for (final j in l)
+                  SizedBox(
+                    width: cw,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: st.isAdmin
+                          ? () => durumSecimi(c, j)
+                          : null, // çalışan sadece görür
+                      child: box(
+                          c,
+                          Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(children: [
+                                  CircleAvatar(
+                                      backgroundColor:
+                                          durum(j.status, cs.primary)
+                                              .$2
+                                              .withValues(alpha: .15),
+                                      child: Icon(Icons.build_outlined,
+                                          color:
+                                              durum(j.status, cs.primary).$2)),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                      child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                        Text(j.site,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.w700)),
+                                        Text(j.task,
+                                            style:
+                                                const TextStyle(fontSize: 12)),
+                                      ])),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                        color: durum(j.status, cs.primary)
+                                            .$2
+                                            .withValues(alpha: .15),
+                                        borderRadius:
+                                            BorderRadius.circular(10)),
+                                    child: Text(durum(j.status, cs.primary).$1,
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: durum(j.status, cs.primary)
+                                                .$2)),
+                                  ),
+                                  if (st.isAdmin && j.status == JobStatus.done)
+                                    IconButton(
+                                        tooltip: 'Sil',
+                                        icon: const Icon(Icons.delete_outline,
+                                            color: Colors.redAccent),
+                                        onPressed: () => sil(c, j)),
+                                ]),
+                                const SizedBox(height: 10),
+                                Row(children: [
+                                  const Icon(Icons.schedule, size: 14),
+                                  const SizedBox(width: 4),
+                                  Text(fmt(j.when),
+                                      style: const TextStyle(fontSize: 12)),
+                                  const SizedBox(width: 16),
+                                  const Icon(Icons.person_outline, size: 14),
+                                  const SizedBox(width: 4),
+                                  Text(j.assignee,
+                                      style: const TextStyle(fontSize: 12)),
+                                ]),
+                              ])),
+                    ),
+                  ),
+              ]),
+            ]);
       }),
-      if (st.isAdmin) Positioned(right: 20, bottom: 20, child: FloatingActionButton.extended(onPressed: () => ekleDialog(c), icon: const Icon(Icons.add), label: const Text('Bakım ekle'))),
+      if (st.isAdmin)
+        Positioned(
+            right: 20,
+            bottom: 20,
+            child: FloatingActionButton.extended(
+                onPressed: () => ekleDialog(c),
+                icon: const Icon(Icons.add),
+                label: const Text('Bakım ekle'))),
     ]);
   }
+}
+
+/// Geçmiş saatleri pasif gösteren saat seçici. Dakikalar 5'er 5'er.
+Future<TimeOfDay?> zamanSec(BuildContext c, DateTime day, TimeOfDay initial) {
+  final now = DateTime.now();
+  final bugun =
+      day.year == now.year && day.month == now.month && day.day == now.day;
+
+  bool saatGecerli(int h) =>
+      !bugun || h > now.hour || (h == now.hour && now.minute <= 55);
+  bool dkGecerli(int h, int m) =>
+      !bugun || h > now.hour || (h == now.hour && m >= now.minute);
+  int? ilkDk(int h) {
+    for (var x = 0; x < 60; x += 5) {
+      if (dkGecerli(h, x)) return x;
+    }
+    return null;
+  }
+
+  int? h = saatGecerli(initial.hour) ? initial.hour : null;
+  if (h == null) {
+    for (var i = 0; i < 24; i++) {
+      if (saatGecerli(i)) {
+        h = i;
+        break;
+      }
+    }
+  }
+  int? m = h == null
+      ? null
+      : (dkGecerli(h, (initial.minute ~/ 5) * 5)
+          ? (initial.minute ~/ 5) * 5
+          : ilkDk(h));
+
+  return showDialog<TimeOfDay>(
+    context: c,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) => AlertDialog(
+        title: const Text('Saat seç'),
+        content: SingleChildScrollView(
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Saat'),
+                const SizedBox(height: 8),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (var i = 0; i < 24; i++)
+                    ChoiceChip(
+                      label: Text(i.toString().padLeft(2, '0')),
+                      selected: h == i,
+                      onSelected: saatGecerli(i)
+                          ? (_) => set(() {
+                                h = i;
+                                if (m == null || !dkGecerli(i, m!))
+                                  m = ilkDk(i);
+                              })
+                          : null, // geçmiş saat: tıklanamaz
+                    ),
+                ]),
+                const SizedBox(height: 16),
+                const Text('Dakika'),
+                const SizedBox(height: 8),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (var x = 0; x < 60; x += 5)
+                    ChoiceChip(
+                      label: Text(x.toString().padLeft(2, '0')),
+                      selected: m == x,
+                      onSelected: h != null && dkGecerli(h!, x)
+                          ? (_) => set(() => m = x)
+                          : null,
+                    ),
+                ]),
+                if (h == null)
+                  const Padding(
+                      padding: EdgeInsets.only(top: 12),
+                      child: Text('Bugün için uygun saat kalmadı.')),
+              ]),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(d), child: const Text('Vazgeç')),
+          FilledButton(
+            onPressed: h != null && m != null
+                ? () => Navigator.pop(d, TimeOfDay(hour: h!, minute: m!))
+                : null,
+            child: const Text('Tamam'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
