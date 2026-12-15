@@ -20,7 +20,7 @@ class StaffPage extends StatelessWidget {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(controller: n, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Ad Soyad')),
               const SizedBox(height: 12),
-              TextField(controller: u, decoration: const InputDecoration(labelText: 'Kullanıcı adı')),
+              TextField(controller: u, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'E-posta', hintText: 'ad@firma.com')),
               const SizedBox(height: 12),
               TextField(
                 controller: p,
