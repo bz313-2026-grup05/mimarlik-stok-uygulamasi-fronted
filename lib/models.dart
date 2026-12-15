@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 
 enum Role { admin, worker }
@@ -16,13 +15,19 @@ class User {
       );
 }
 
+class StockCategory {
+  final String id, name;
+  const StockCategory({required this.id, required this.name});
+
+  factory StockCategory.fromJson(Map<String, dynamic> j) => StockCategory(id: '${j['id']}', name: '${j['name']}');
+}
+
 class Product {
   String id, name, cat;
   int qty, min;
   Product(this.id, this.name, this.cat, this.qty, this.min);
 
   bool get low => qty <= min;
-  int get ci => max(0, cats.indexOf(cat)); // kategori renk/simge sırası
 
   factory Product.fromJson(Map<String, dynamic> j) => Product(
         '${j['id']}',
@@ -57,6 +62,21 @@ class MaintenanceJob {
   Map<String, dynamic> toJson() => {'site': site, 'task': task, 'assignee': assignee, 'scheduledAt': when.toUtc().toIso8601String(), 'status': statusToApi(status)};
 }
 
-const cats = ['Ağaçlar', 'Çalılar', 'Döşeme Taşları', 'Sulama'];
-const catColors = [Color(0xFF2D5A47), Color(0xFF8FAE4F), Color(0xFFD9B873), Color(0xFF6FA8B5)];
-const catIcons = [Icons.park_outlined, Icons.grass, Icons.grid_view_rounded, Icons.water_drop_outlined];
+// Kategoriler artık sunucudan gelir: st.cats
+const catColors = [Color(0xFF2D5A47), Color(0xFF8FAE4F), Color(0xFFD9B873), Color(0xFF6FA8B5),
+  Color(0xFFB5654A), Color(0xFF8A6FA8), Color(0xFFCC8A3D), Color(0xFF4A6FA5), Color(0xFFC27A92), Color(0xFF7A7F45)];
+
+/// Sıraya göre renk. Renkler bitince baştan başlar, kategori bulunamazsa (-1) gri döner.
+Color catColor(int i) => i < 0 ? Colors.grey : catColors[i % catColors.length];
+
+/// Bilinen kategorilerin simgesi, sonradan eklenenlerde genel simge.
+IconData catIcon(String name) => switch (name) {
+      'Ağaçlar' => Icons.park_outlined,
+      'Çalılar' => Icons.grass,
+      'Döşeme Taşları' => Icons.grid_view_rounded,
+      'Sulama' => Icons.water_drop_outlined,
+      _ => Icons.category_outlined,
+    };
+
+/// Türkçe I/İ harflerini doğru küçültür.
+String kucukHarf(String s) => s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();

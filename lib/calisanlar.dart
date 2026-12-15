@@ -41,12 +41,13 @@ class StaffPage extends StatelessWidget {
             FilledButton(
               onPressed: () async {
                 final e = await st.addUser(n.text, u.text, p.text, role);
+                if (!d.mounted) return;
                 if (e != null) {
                   set(() => err = e);
                   return;
                 }
                 Navigator.pop(d);
-                snack(c, '${n.text.trim()} eklendi.');
+                if (c.mounted) snack(c, '${n.text.trim()} eklendi.');
               },
               child: const Text('Ekle'),
             ),
