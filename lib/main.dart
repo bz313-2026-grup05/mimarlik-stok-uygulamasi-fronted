@@ -4,7 +4,10 @@ import 'tema.dart';
 import 'giris.dart';
 import 'iskelet.dart';
 
-void main() => runApp(const App());
+void main() {
+  st.tryRestoreSession(); // "Beni hatırla" ile kaydedilmiş oturum varsa sessizce geri yüklenir
+  runApp(const App());
+}
 
 class App extends StatelessWidget {
   // ignore: use_key_in_widget_constructors
@@ -22,7 +25,13 @@ class App extends StatelessWidget {
               data: MediaQuery.of(c)
                   .copyWith(textScaler: TextScaler.linear(st.textScale)),
               child: ch!),
-          home: st.user == null ? const Login() : const Shell(),
+          home: st.restoring ? const _Splash() : (st.user == null ? const Login() : const Shell()),
         ),
       );
+}
+
+class _Splash extends StatelessWidget {
+  const _Splash();
+  @override
+  Widget build(BuildContext c) => const Scaffold(body: Center(child: CircularProgressIndicator()));
 }

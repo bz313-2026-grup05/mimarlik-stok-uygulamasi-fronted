@@ -26,8 +26,21 @@ class _BakimPageState extends State<BakimPage> {
     return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')} ${_hm(d)}';
   }
 
+  /// Periyot/ürün gibi ikincil bilgiler için küçük etiket.
+  Widget _etiket(BuildContext c, IconData i, String metin) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+            color: Theme.of(c).dividerColor.withValues(alpha: .15), borderRadius: BorderRadius.circular(8)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(i, size: 12),
+          const SizedBox(width: 4),
+          Text(metin, style: const TextStyle(fontSize: 11)),
+        ]),
+      );
+
   (String, Color) durum(JobStatus s, Color p) => switch (s) {
         JobStatus.planned => ('Planlı', const Color(0xFF2F6F8F)),
+        JobStatus.waiting => ('Bekliyor', const Color(0xFFB8860B)),
         JobStatus.inProgress => ('Devam ediyor', p),
         JobStatus.done => ('Tamamlandı', const Color(0xFF5E6E65)),
       };
@@ -65,6 +78,16 @@ class _BakimPageState extends State<BakimPage> {
               onTap: () {
                 Navigator.pop(d);
                 st.setJobStatus(j, s);
+              },
+            ),
+          if (j.period != JobPeriod.none)
+            ListTile(
+              leading: const Icon(Icons.repeat_outlined),
+              title: const Text('Periyodu durdur'),
+              subtitle: Text('Şu an: ${j.period.label}'),
+              onTap: () async {
+                Navigator.pop(d);
+                if (await st.stopJobPeriod(j) && c.mounted) snack(c, 'Periyodik tekrar durduruldu.');
               },
             ),
           if (j.status == JobStatus.done)
@@ -131,6 +154,8 @@ class _BakimPageState extends State<BakimPage> {
     final site = TextEditingController(), task = TextEditingController();
     var when = DateTime.now().add(const Duration(hours: 1));
     String? who = st.users.isEmpty ? null : st.users.first.name;
+    var period = JobPeriod.none;
+    String? productId; // opsiyonel: bu bakımla ilişkili ürün
     String? err;
     var busy = false; // çift dokunuşta iki kayıt oluşmasın
     await showDialog(
@@ -182,6 +207,24 @@ class _BakimPageState extends State<BakimPage> {
                 ],
                 onChanged: (v) => set(() => who = v),
               ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<JobPeriod>(
+                initialValue: period,
+                decoration: const InputDecoration(labelText: 'Tekrarlama'),
+                items: [for (final p in JobPeriod.values) DropdownMenuItem(value: p, child: Text(p.label))],
+                onChanged: (v) => set(() => period = v ?? JobPeriod.none),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                initialValue: productId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'İlgili ürün (opsiyonel)'),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('Yok')),
+                  for (final p in st.items) DropdownMenuItem(value: p.id, child: Text(p.name, overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (v) => set(() => productId = v),
+              ),
               if (err != null)
                 Padding(
                     padding: const EdgeInsets.only(top: 12),
@@ -203,7 +246,9 @@ class _BakimPageState extends State<BakimPage> {
                           site: site.text.trim(),
                           task: task.text.trim(),
                           assignee: who ?? '-',
-                          when: when));
+                          when: when,
+                          period: period,
+                          productId: productId));
                       if (!d.mounted) return;
                       if (e != null) {
                         set(() {
@@ -251,7 +296,10 @@ class _BakimPageState extends State<BakimPage> {
                         const Text('iş planlı', style: TextStyle(fontSize: 11)),
                       ])),
             );
-        return ListView(
+        return RefreshIndicator(
+          onRefresh: st.refresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
             children: [
               Text('Bakım',
@@ -364,11 +412,22 @@ class _BakimPageState extends State<BakimPage> {
                                   Text(j.assignee,
                                       style: const TextStyle(fontSize: 12)),
                                 ]),
+                                if (j.period != JobPeriod.none || j.productName != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Wrap(spacing: 6, runSpacing: 4, children: [
+                                      if (j.period != JobPeriod.none)
+                                        _etiket(c, Icons.repeat_outlined, j.period.label),
+                                      if (j.productName != null) _etiket(c, Icons.inventory_2_outlined, j.productName!),
+                                    ]),
+                                  ),
                               ])),
                     ),
                   ),
               ]),
-            ]);
+            ],
+          ),
+        );
       }),
       if (st.isAdmin)
         Positioned(

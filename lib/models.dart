@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 
-enum Role { admin, worker }
+enum Role {
+  admin,
+  worker;
+
+  /// Backend enum adı (`ADMIN` / `STAFF`).
+  String get api => this == Role.admin ? 'ADMIN' : 'STAFF';
+  static Role fromApi(String s) => s.toUpperCase() == 'ADMIN' ? Role.admin : Role.worker;
+}
 
 class User {
   final String id, u, name;
@@ -10,16 +17,9 @@ class User {
   factory User.fromJson(Map<String, dynamic> j) => User(
         id: '${j['id']}',
         u: '${j['email'] ?? j['username']}', // e-posta adresi
-        name: '${j['name']}',
-        role: j['role'] == 'admin' ? Role.admin : Role.worker,
+        name: '${j['fullName'] ?? j['name']}',
+        role: Role.fromApi('${j['role']}'),
       );
-}
-
-class StockCategory {
-  final String id, name;
-  const StockCategory({required this.id, required this.name});
-
-  factory StockCategory.fromJson(Map<String, dynamic> j) => StockCategory(id: '${j['id']}', name: '${j['name']}');
 }
 
 class Product {
@@ -32,34 +32,198 @@ class Product {
   factory Product.fromJson(Map<String, dynamic> j) => Product(
         '${j['id']}',
         '${j['name']}',
-        '${j['category']}',
+        '${j['categoryName']}',
         (j['quantity'] as num).toInt(),
-        (j['minQuantity'] as num).toInt(),
+        (j['minStockLevel'] as num? ?? 0).toInt(),
       );
-
-  Map<String, dynamic> toJson() => {'name': name, 'category': cat, 'quantity': qty, 'minQuantity': min};
 }
 
-enum JobStatus { planned, inProgress, done }
+enum JobStatus { planned, waiting, inProgress, done }
+
+/// Bakımın tekrarlama sıklığı. `none` tek seferliktir; diğerleri tamamlandığında
+/// backend otomatik olarak bir sonraki tekrarı oluşturur.
+enum JobPeriod { none, weekly, biweekly, monthly, quarterly, yearly }
+
+extension JobPeriodX on JobPeriod {
+  String get label => switch (this) {
+        JobPeriod.none => 'Tek seferlik',
+        JobPeriod.weekly => 'Haftalık',
+        JobPeriod.biweekly => '2 haftada bir',
+        JobPeriod.monthly => 'Aylık',
+        JobPeriod.quarterly => '3 aylık',
+        JobPeriod.yearly => 'Yıllık',
+      };
+
+  String get api => switch (this) {
+        JobPeriod.none => 'NONE',
+        JobPeriod.weekly => 'WEEKLY',
+        JobPeriod.biweekly => 'BIWEEKLY',
+        JobPeriod.monthly => 'MONTHLY',
+        JobPeriod.quarterly => 'QUARTERLY',
+        JobPeriod.yearly => 'YEARLY',
+      };
+
+  static JobPeriod fromApi(String? s) => switch (s) {
+        'WEEKLY' => JobPeriod.weekly,
+        'BIWEEKLY' => JobPeriod.biweekly,
+        'MONTHLY' => JobPeriod.monthly,
+        'QUARTERLY' => JobPeriod.quarterly,
+        'YEARLY' => JobPeriod.yearly,
+        _ => JobPeriod.none,
+      };
+}
 
 class MaintenanceJob {
+  // Backend'de "site/müşteri" projenin ana adı (name), "yapılacak iş" ise açıklamasıdır (description).
   String id, site, task, assignee;
+  /// Görevli çalışanın backend id'si; sunucuya gönderilmeden önce state.dart tarafından
+  /// `assignee` adına göre doldurulur (bakım ekleme formunda görevli ada göre seçilir).
+  String assigneeId;
   DateTime when;
   JobStatus status;
-  MaintenanceJob({required this.id, required this.site, required this.task, required this.assignee, required this.when, this.status = JobStatus.planned});
+  JobPeriod period;
+  DateTime? periodEndDate;
+  /// Bu bakımla ilişkilendirilmiş stok ürünü (opsiyonel).
+  String? productId;
+  String? productName;
+  MaintenanceJob({
+    required this.id,
+    required this.site,
+    required this.task,
+    required this.assignee,
+    required this.when,
+    this.status = JobStatus.planned,
+    this.assigneeId = '',
+    this.period = JobPeriod.none,
+    this.periodEndDate,
+    this.productId,
+    this.productName,
+  });
 
-  static String statusToApi(JobStatus s) => switch (s) { JobStatus.planned => 'planned', JobStatus.inProgress => 'in_progress', JobStatus.done => 'done' };
+  static String statusToApi(JobStatus s) => switch (s) {
+        JobStatus.planned => 'PLANNED',
+        JobStatus.waiting => 'WAITING',
+        JobStatus.inProgress => 'IN_PROGRESS',
+        JobStatus.done => 'COMPLETED',
+      };
 
   factory MaintenanceJob.fromJson(Map<String, dynamic> j) => MaintenanceJob(
         id: '${j['id']}',
-        site: '${j['site']}',
-        task: '${j['task']}',
-        assignee: '${j['assignee']}',
-        when: DateTime.parse('${j['scheduledAt']}').toLocal(),
-        status: switch ('${j['status']}') { 'in_progress' => JobStatus.inProgress, 'done' => JobStatus.done, _ => JobStatus.planned },
+        site: '${j['name'] ?? ''}',
+        task: '${j['description'] ?? ''}',
+        assignee: '${j['assignedUserFullName'] ?? '-'}',
+        assigneeId: '${j['assignedUserId']}',
+        when: DateTime.parse('${j['scheduledDateTime']}'),
+        status: switch ('${j['status']}') {
+          'WAITING' => JobStatus.waiting,
+          'IN_PROGRESS' => JobStatus.inProgress,
+          'COMPLETED' => JobStatus.done,
+          _ => JobStatus.planned,
+        },
+        period: JobPeriodX.fromApi(j['period'] as String?),
+        periodEndDate: j['periodEndDate'] == null ? null : DateTime.parse('${j['periodEndDate']}'),
+        productId: j['productId'] == null ? null : '${j['productId']}',
+        productName: j['productName'] as String?,
       );
 
-  Map<String, dynamic> toJson() => {'site': site, 'task': task, 'assignee': assignee, 'scheduledAt': when.toUtc().toIso8601String(), 'status': statusToApi(status)};
+  Map<String, dynamic> toJson() => {
+        'name': site,
+        'description': task.isEmpty ? null : task,
+        'assignedUserId': int.tryParse(assigneeId),
+        'scheduledDateTime': when.toIso8601String(),
+        'status': statusToApi(status),
+        'period': period.api,
+        'periodEndDate': periodEndDate == null
+            ? null
+            : '${periodEndDate!.year.toString().padLeft(4, '0')}-${periodEndDate!.month.toString().padLeft(2, '0')}-${periodEndDate!.day.toString().padLeft(2, '0')}',
+        'productId': productId == null ? null : int.tryParse(productId!),
+      };
+}
+
+/// Kritik stok bildirimi (backend `StockNotificationResponseDto` karşılığı).
+class StockNotification {
+  final String id;
+  final String title, message;
+  final bool isRead;
+  final DateTime createdAt;
+  final String? categoryName;
+  final bool resolved;
+  const StockNotification({
+    required this.id,
+    required this.title,
+    required this.message,
+    required this.isRead,
+    required this.createdAt,
+    required this.categoryName,
+    required this.resolved,
+  });
+
+  factory StockNotification.fromJson(Map<String, dynamic> j) => StockNotification(
+        id: '${j['id']}',
+        title: '${j['title'] ?? ''}',
+        message: '${j['message'] ?? ''}',
+        isRead: j['isRead'] == true,
+        createdAt: DateTime.parse('${j['createdAt']}'),
+        categoryName: j['categoryName'] as String?,
+        resolved: j['resolved'] == true,
+      );
+}
+
+/// Ürüne ait stok hareketi (backend `StockMovementResponseDto` karşılığı).
+class StockMovement {
+  final String id;
+  final String type; // IN / OUT / ADJUSTMENT / RETURN
+  final num quantity;
+  final DateTime date;
+  final String? referenceNo;
+  final String? description;
+  const StockMovement({required this.id, required this.type, required this.quantity, required this.date, this.referenceNo, this.description});
+
+  String get typeLabel => switch (type) {
+        'IN' => 'Giriş',
+        'OUT' => 'Çıkış',
+        'ADJUSTMENT' => 'Düzeltme',
+        'RETURN' => 'İade',
+        _ => type,
+      };
+
+  factory StockMovement.fromJson(Map<String, dynamic> j) => StockMovement(
+        id: '${j['id']}',
+        type: '${j['movementType']}',
+        quantity: j['quantity'] as num? ?? 0,
+        date: DateTime.parse('${j['movementDate']}'),
+        referenceNo: j['referenceNo'] as String?,
+        description: j['description'] as String?,
+      );
+}
+
+/// Gösterge paneli özeti (backend `DashboardSummaryDto` karşılığı; her zaman dolu olmayan alanlar hariçtir).
+class DashboardSummary {
+  final int activeProductCount;
+  final int criticalStockCount;
+  const DashboardSummary({required this.activeProductCount, required this.criticalStockCount});
+
+  factory DashboardSummary.fromJson(Map<String, dynamic> j) => DashboardSummary(
+        activeProductCount: (j['activeProductCount'] as num? ?? 0).toInt(),
+        criticalStockCount: (j['criticalStockCount'] as num? ?? 0).toInt(),
+      );
+}
+
+/// Ayarlar ekranındaki görünüm/bildirim tercihleri (backend `UserSettings*Dto` karşılığı).
+class UserSettings {
+  final bool darkThemeEnabled;
+  final double textScale; // 0.9 Küçük, 1.0 Normal, 1.15 Büyük
+  final bool criticalStockBadgeEnabled;
+  const UserSettings({required this.darkThemeEnabled, required this.textScale, required this.criticalStockBadgeEnabled});
+
+  static double _scaleFromFontSize(String s) => switch (s) { 'SMALL' => 0.9, 'LARGE' => 1.15, _ => 1.0 };
+  static String fontSizeFromScale(double v) => v <= 0.9 ? 'SMALL' : (v >= 1.15 ? 'LARGE' : 'NORMAL');
+
+  factory UserSettings.fromJson(Map<String, dynamic> j) => UserSettings(
+        darkThemeEnabled: j['darkThemeEnabled'] == true,
+        textScale: _scaleFromFontSize('${j['fontSize']}'),
+        criticalStockBadgeEnabled: j['criticalStockBadgeEnabled'] != false,
+      );
 }
 
 // Kategoriler artık sunucudan gelir: st.cats

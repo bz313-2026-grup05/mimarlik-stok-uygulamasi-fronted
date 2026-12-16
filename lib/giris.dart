@@ -14,6 +14,7 @@ class _LoginState extends State<Login> {
   final email = TextEditingController(), pass = TextEditingController();
   bool hide = true;
   bool busy = false;
+  bool rememberMe = false;
   String? err;
 
   Future<void> submit() async {
@@ -23,7 +24,7 @@ class _LoginState extends State<Login> {
       busy = true;
       err = null;
     });
-    final e = await st.login(email.text.trim().toLowerCase(), pass.text);
+    final e = await st.login(email.text.trim().toLowerCase(), pass.text, rememberMe: rememberMe);
     if (!mounted) return;
     setState(() {
       err = e;
@@ -87,6 +88,17 @@ class _LoginState extends State<Login> {
                         labelText: 'Şifre',
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(icon: Icon(hide ? Icons.visibility_off : Icons.visibility), onPressed: () => setState(() => hide = !hide)),
+                      ),
+                    ),
+                    Material(
+                      type: MaterialType.transparency,
+                      child: CheckboxListTile(
+                        value: rememberMe,
+                        onChanged: (v) => setState(() => rememberMe = v ?? false),
+                        title: const Text('Beni hatırla'),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
                       ),
                     ),
                     if (mesaj != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(mesaj, style: TextStyle(color: cs.error))),

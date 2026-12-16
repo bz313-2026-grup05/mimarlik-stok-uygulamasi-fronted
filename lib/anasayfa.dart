@@ -91,7 +91,9 @@ class HomePage extends StatelessWidget {
                       ])),
             ),
           );
-      return ListView(padding: const EdgeInsets.all(20), children: [
+      return RefreshIndicator(
+        onRefresh: st.refresh,
+        child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(20), children: [
         Text('${now.day} ${ay[now.month - 1]} ${now.year}',
             style: const TextStyle(fontSize: 12)),
         const SizedBox(height: 4),
@@ -104,10 +106,10 @@ class HomePage extends StatelessWidget {
         const Text('Stok durumunuz ve bugünün önemli detayları burada.'),
         const SizedBox(height: 16),
         Wrap(spacing: 12, runSpacing: 12, children: [
-          stat('Toplam Ürün', '$tot', '${st.items.length} çeşit kayıtlı',
+          stat('Toplam Ürün', '$tot', '${st.activeProductCount} çeşit kayıtlı',
               Icons.inventory_2_outlined,
               onTap: () => st.go('stock')),
-          stat('Kritik Stok', '${st.low.length}', 'Hemen kontrol edin',
+          stat('Kritik Stok', '${st.criticalStockCount}', 'Hemen kontrol edin',
               Icons.warning_amber_rounded,
               sc: Colors.redAccent,
               onTap: () => showModalBottomSheet(
@@ -205,7 +207,8 @@ class HomePage extends StatelessWidget {
               ),
           ]),
         ),
-      ]);
+        ]),
+      );
     });
   }
 }
@@ -222,7 +225,9 @@ class WorkerHome extends StatelessWidget {
     return LayoutBuilder(builder: (c, k) {
       final w = k.maxWidth - 40;
       final cw = w >= 600 ? (w - 12) / 2 : w;
-      return ListView(padding: const EdgeInsets.all(20), children: [
+      return RefreshIndicator(
+        onRefresh: st.refresh,
+        child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(20), children: [
         Text('Merhaba, ${st.user!.name}.',
             style: Theme.of(c)
                 .textTheme
@@ -250,7 +255,7 @@ class WorkerHome extends StatelessWidget {
                           Text('${st.total}',
                               style: const TextStyle(
                                   fontSize: 30, fontWeight: FontWeight.w700)),
-                          Text('${st.items.length} çeşit',
+                          Text('${st.activeProductCount} çeşit',
                               style: const TextStyle(fontSize: 12)),
                         ])),
                     Icon(Icons.inventory_2_outlined, color: cs.primary),
@@ -273,7 +278,7 @@ class WorkerHome extends StatelessWidget {
                           const Text('Kritik Stok',
                               style: TextStyle(fontSize: 13)),
                           const SizedBox(height: 8),
-                          Text('${low.length}',
+                          Text('${st.criticalStockCount}',
                               style: const TextStyle(
                                   fontSize: 30, fontWeight: FontWeight.w700)),
                           const Text('Hemen kontrol edin',
@@ -327,7 +332,8 @@ class WorkerHome extends StatelessWidget {
                   onTap: () => st.go('stock', cat: p.cat),
                 ),
             ])),
-      ]);
+        ]),
+      );
     });
   }
 }
