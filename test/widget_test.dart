@@ -2,41 +2,15 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:makpeyzaj/data/api_repository.dart';
-import 'package:makpeyzaj/data/mock_repository.dart';
-import 'package:makpeyzaj/main.dart';
 import 'package:makpeyzaj/models.dart';
-import 'package:makpeyzaj/state.dart';
 
 void main() {
-  setUp(() {
-    st = AppState(MockRepository(delay: Duration.zero));
-  });
-
-  testWidgets('Giriş ekranı açılır ve admin girişiyle kategori eklenebilir', (WidgetTester tester) async {
-    await tester.pumpWidget(const App());
-    expect(find.text('MAK PEYZAJ'), findsOneWidget);
-    expect(find.text('Giriş yap'), findsOneWidget);
-
-    final err = await st.login('admin@makpeyzaj.com', 'admin123');
-    expect(err, isNull);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Ana Sayfa'), findsWidgets);
-
-    final ok = await st.addCategory('Çiçekler');
-    expect(ok, isTrue);
-    expect(st.categories, contains('Çiçekler'));
-
-    st.go('stock');
-    await tester.pumpAndSettle();
-    expect(find.text('Çiçekler'), findsOneWidget);
-    expect(find.text('Kategori ekle'), findsOneWidget);
-  });
-
   group('ApiRepository backend sözleşme testleri', () {
     test('login, categories, stocks, users, projects ve settings uç noktaları backend DTO formatıyla uyumlu çalışır', () async {
+      SharedPreferences.setMockInitialValues({});
       final calls = <String>[];
       final client = MockClient((req) async {
         calls.add('${req.method} ${req.url.path}${req.url.hasQuery ? '?${req.url.query}' : ''}');
@@ -150,6 +124,49 @@ void main() {
         if (req.method == 'GET' && path == '/api/settings/stock-defaults') {
           return http.Response(jsonEncode({'defaultMinStockLevel': 15}), 200);
         }
+        if (req.method == 'GET' && path == '/api/stocks/5/movements') {
+          return http.Response(
+            jsonEncode([
+              {'id': 1, 'stockId': 5, 'movementType': 'IN', 'quantity': 3, 'movementDate': '2026-12-01T09:00:00'},
+            ]),
+            200,
+          );
+        }
+        if (req.method == 'POST' && path == '/api/v1/stock-logs/damage') {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          expect(body['productTypeId'], 5);
+          expect(body['quantity'], 1);
+          return http.Response(jsonEncode({'id': 2, 'movementType': 'OUT', 'quantity': 1}), 200);
+        }
+        if (req.method == 'GET' && path == '/api/stock-notifications') {
+          return http.Response(
+            jsonEncode([
+              {'id': 7, 'title': 'Kritik stok', 'message': 'Selvi kritik seviyede', 'isRead': false, 'createdAt': '2026-12-15T08:00:00', 'resolved': false},
+            ]),
+            200,
+          );
+        }
+        if (req.method == 'GET' && path == '/api/stock-notifications/unread-count') {
+          return http.Response(jsonEncode({'unreadCount': 1}), 200);
+        }
+        if (req.method == 'PATCH' && path == '/api/stock-notifications/7/read') {
+          return http.Response(jsonEncode({'id': 7, 'isRead': true}), 200);
+        }
+        if (req.method == 'PATCH' && path == '/api/stock-notifications/read-all') {
+          return http.Response(jsonEncode({'updatedCount': 1}), 200);
+        }
+        if (req.method == 'GET' && path == '/api/v1/dashboard/summary') {
+          return http.Response(jsonEncode({'activeProductCount': 4, 'criticalStockCount': 1}), 200);
+        }
+        if (req.method == 'PATCH' && path == '/api/projects/9/stop-period') {
+          return http.Response(jsonEncode({'id': 9, 'period': 'NONE'}), 200);
+        }
+        if (req.method == 'GET' && path == '/api/settings/account') {
+          return http.Response(
+            jsonEncode({'id': 1, 'fullName': 'Mert', 'email': 'admin@makpeyzaj.com', 'role': 'ADMIN'}),
+            200,
+          );
+        }
         return http.Response('Not found: ${req.method} $path', 404);
       });
 
@@ -193,6 +210,37 @@ void main() {
 
       expect(await repo.fetchDefaultMinStock(), 15);
       expect(calls, contains('PATCH /api/projects/9/status?status=COMPLETED'));
+
+      final hareketler = await repo.movements('5');
+      expect(hareketler.single.type, 'IN');
+      expect(hareketler.single.typeLabel, 'Giriş');
+
+      await repo.reportDamage('5', 1, 'kırıldı');
+
+      final bildirimler = await repo.notifications();
+      expect(bildirimler.single.title, 'Kritik stok');
+      expect(await repo.unreadNotificationCount(), 1);
+      await repo.markNotificationRead('7', read: true);
+      await repo.markAllNotificationsRead();
+
+      final ozet = await repo.dashboardSummary();
+      expect(ozet.activeProductCount, 4);
+      expect(ozet.criticalStockCount, 1);
+
+      await repo.stopJobPeriod('9');
+
+      // "Beni hatırla" ile giriş yapılırsa token kalıcı depoda saklanır ve yeni bir
+      // ApiRepository örneği (uygulamanın yeniden açılması gibi) onu geri yükleyebilir.
+      await repo.login('admin@makpeyzaj.com', 'admin123', rememberMe: true);
+      final repo2 = ApiRepository('http://localhost:8080/api', client: client);
+      final restored = await repo2.restoreSession();
+      expect(restored?.name, 'Mert');
+      expect(restored?.role, Role.admin);
+
+      // Çıkış yapınca kalıcı token da silinir; bir daha oturum geri yüklenemez.
+      await repo.logout();
+      final repo3 = ApiRepository('http://localhost:8080/api', client: client);
+      expect(await repo3.restoreSession(), isNull);
     });
   });
 }

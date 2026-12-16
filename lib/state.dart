@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'config.dart';
@@ -16,17 +17,24 @@ class AppState extends ChangeNotifier {
   String? filter;
   String? error;
   bool loading = false;
-  List<StockCategory> categories = [];
+  List<String> categories = [];
   List<Product> items = [];
   List<User> users = [];
   List<MaintenanceJob> jobs = [];
+  List<StockNotification> notifications = [];
+  int unreadCount = 0;
+  DashboardSummary? dashboard;
 
   bool get isAdmin => user?.role == Role.admin;
-  List<String> get cats => [for (final k in categories) k.name];
-  int catIndex(String c) => categories.indexWhere((k) => k.name == c);
+  List<String> get cats => categories;
+  int catIndex(String c) => categories.indexOf(c);
   int get total => items.fold(0, (a, p) => a + p.qty);
   List<Product> get low => items.where((p) => p.low).toList();
   int catSum(String c) => items.where((p) => p.cat == c).fold(0, (a, p) => a + p.qty);
+
+  /// Ana sayfadaki özet kartları için: sunucudaki gösterge paneli değeri varsa onu, yoksa yerel hesabı kullanır.
+  int get activeProductCount => dashboard?.activeProductCount ?? items.length;
+  int get criticalStockCount => dashboard?.criticalStockCount ?? low.length;
 
   List<(String, String, IconData)> get tabs => [
         ('home', 'Ana Sayfa', Icons.dashboard_outlined),
@@ -39,8 +47,9 @@ class AppState extends ChangeNotifier {
   String _msg(Object e) {
     if (e is! ApiException) return 'Beklenmeyen bir hata oluştu.';
     if (e.status == 401 && user != null) {
-      // Token geçersiz veya süresi dolmuş: giriş ekranına dön
+      // Token geçersiz veya süresi dolmuş: giriş ekranına dön, hatırlanan token'ı da temizle
       _temizle();
+      unawaited(repo.logout());
       error = 'Oturumunun süresi doldu. Tekrar giriş yap.';
       notifyListeners();
       return error!;
@@ -59,10 +68,12 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- Oturum ----
-  Future<String?> login(String u, String p) async {
+  bool restoring = true; // "Beni hatırla" ile kaydedilmiş oturum denetlenirken true
+
+  Future<String?> login(String u, String p, {bool rememberMe = false}) async {
     error = null;
     try {
-      user = await repo.login(u.trim(), p);
+      user = await repo.login(u.trim(), p, rememberMe: rememberMe);
     } catch (e) {
       return _msg(e);
     }
@@ -70,6 +81,24 @@ class AppState extends ChangeNotifier {
     error = null;
     await refresh();
     return null;
+  }
+
+  /// Uygulama açılışında bir kez çağrılır: "Beni hatırla" ile kaydedilmiş token varsa
+  /// denetler ve geçerliyse kullanıcıyı giriş ekranına uğratmadan içeri alır.
+  Future<void> tryRestoreSession() async {
+    try {
+      final u = await repo.restoreSession();
+      if (u != null) {
+        user = u;
+        tab = 'home';
+        await refresh();
+      }
+    } catch (_) {
+      // Sunucuya ulaşılamadıysa normal giriş ekranına düşülür.
+    } finally {
+      restoring = false;
+      notifyListeners();
+    }
   }
 
   Future<void> logout() async {
@@ -86,6 +115,9 @@ class AppState extends ChangeNotifier {
     items = [];
     users = [];
     jobs = [];
+    notifications = [];
+    unreadCount = 0;
+    dashboard = null;
     filter = null;
     error = null;
   }
@@ -103,8 +135,39 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       error = _msg(e);
     }
+    await _loadSettings();
+    await _loadNotifications();
+    try {
+      dashboard = await repo.dashboardSummary();
+    } catch (_) {}
     loading = false;
     notifyListeners();
+  }
+
+  /// Bildirimleri ve okunmamış sayısını çeker; başarısız olursa sessizce yoksayılır.
+  Future<void> _loadNotifications() async {
+    try {
+      notifications = await repo.notifications();
+      unreadCount = await repo.unreadNotificationCount();
+    } catch (_) {}
+  }
+
+  /// Sunucudaki ayarları çeker; başarısız olursa yerel (varsayılan) değerler korunur.
+  Future<void> _loadSettings() async {
+    try {
+      final s = await repo.fetchUserSettings();
+      if (s != null) {
+        mode = s.darkThemeEnabled ? ThemeMode.dark : ThemeMode.light;
+        textScale = s.textScale;
+        badge = s.criticalStockBadgeEnabled;
+      }
+    } catch (_) {}
+    if (isAdmin) {
+      try {
+        final v = await repo.fetchDefaultMinStock();
+        if (v != null) defaultMin = v;
+      } catch (_) {}
+    }
   }
 
   void go(String t, {String? cat}) {
@@ -132,15 +195,33 @@ class AppState extends ChangeNotifier {
   // ---- Stok ----
   Future<void> setQty(Product p, int q) async {
     final old = p.qty;
-    p.qty = max(0, q);
+    final target = max(0, q);
+    final delta = target - old;
+    if (delta == 0) return;
+    p.qty = target;
     notifyListeners();
     try {
-      await repo.setQuantity(p.id, p.qty);
+      await repo.setQuantity(p.id, target, delta: delta); // backend 'amount' bir hareket miktarıdır, hedef değer değil
     } catch (e) {
       p.qty = old;
       _fail(e);
     }
   }
+
+  /// Ürünün hasar/fire kaydını oluşturur (admin ve çalışan kullanabilir); miktarı sunucudan güncel alır.
+  Future<String?> reportDamage(Product p, num quantity, String? description) async {
+    if (quantity <= 0) return 'Miktar sıfırdan büyük olmalı.';
+    try {
+      await repo.reportDamage(p.id, quantity, description?.trim().isEmpty == true ? null : description?.trim());
+      await refresh();
+      return null;
+    } catch (e) {
+      return _msg(e);
+    }
+  }
+
+  /// Ürüne ait stok hareket geçmişi (en yeni önce).
+  Future<List<StockMovement>> movements(Product p) => repo.movements(p.id);
 
   // Ekleme, silme ve düzenleme yalnızca admin (sunucu tarafında da kontrol edilmeli)
   Future<bool> add(Product p) async {
@@ -230,6 +311,9 @@ class AppState extends ChangeNotifier {
     if (j.site.trim().isEmpty || j.task.trim().isEmpty) return 'Yer ve yapılacak iş boş olamaz.';
     final n = DateTime.now();
     if (j.when.isBefore(DateTime(n.year, n.month, n.day, n.hour, n.minute))) return 'Geçmiş bir tarih veya saat seçilemez.';
+    final gorevli = users.where((x) => x.name == j.assignee).toList();
+    if (gorevli.isEmpty) return 'Görevli bulunamadı.';
+    j.assigneeId = gorevli.first.id;
     try {
       jobs.add(await repo.createJob(j));
       notifyListeners();
@@ -266,29 +350,83 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Periyodik tekrarı durdurur; bir sonraki otomatik oluşturma yapılmaz (admin).
+  Future<bool> stopJobPeriod(MaintenanceJob j) async {
+    if (!isAdmin || j.period == JobPeriod.none) return false;
+    final old = j.period;
+    j.period = JobPeriod.none;
+    notifyListeners();
+    try {
+      await repo.stopJobPeriod(j.id);
+      return true;
+    } catch (e) {
+      j.period = old;
+      _fail(e);
+      return false;
+    }
+  }
+
+  // ---- Bildirimler ----
+  Future<void> toggleNotificationRead(StockNotification n) async {
+    try {
+      await repo.markNotificationRead(n.id, read: !n.isRead);
+      await _loadNotifications();
+      notifyListeners();
+    } catch (e) {
+      _fail(e);
+    }
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    try {
+      await repo.markAllNotificationsRead();
+      await _loadNotifications();
+      notifyListeners();
+    } catch (e) {
+      _fail(e);
+    }
+  }
+
   // ---- Ayarlar ----
   bool badge = true;
   double textScale = 1.0;
   int defaultMin = 10;
 
-  void setBadge(bool v) {
+  UserSettings get _currentSettings =>
+      UserSettings(darkThemeEnabled: mode == ThemeMode.dark, textScale: textScale, criticalStockBadgeEnabled: badge);
+
+  /// Değişikliği hemen yansıtır, ardından sunucuya kaydeder (hata olursa sessizce yoksayılır; ekran yine de güncel kalır).
+  Future<void> _saveSettings() async {
+    try {
+      await repo.updateUserSettings(_currentSettings);
+    } catch (_) {}
+  }
+
+  Future<void> setBadge(bool v) async {
     badge = v;
     notifyListeners();
+    await _saveSettings();
   }
 
-  void setTextScale(double v) {
+  Future<void> setTextScale(double v) async {
     textScale = v;
     notifyListeners();
+    await _saveSettings();
   }
 
-  void setDefaultMin(int v) {
+  Future<void> setDefaultMin(int v) async {
+    if (!isAdmin) return;
     defaultMin = max(1, v);
     notifyListeners();
+    try {
+      await repo.updateDefaultMinStock(defaultMin);
+    } catch (_) {}
   }
 
-  void setTheme(bool dark) {
+  Future<void> setTheme(bool dark) async {
     mode = dark ? ThemeMode.dark : ThemeMode.light;
     notifyListeners();
+    await _saveSettings();
   }
 }
 

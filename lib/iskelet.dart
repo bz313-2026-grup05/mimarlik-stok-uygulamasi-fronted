@@ -44,7 +44,7 @@ class Shell extends StatelessWidget {
         ),
         IconButton.outlined(
           onPressed: () => showModalBottomSheet(context: c, builder: (_) => const Alerts()),
-          icon: Badge(isLabelVisible: st.badge && st.low.isNotEmpty, label: Text('${st.low.length}'), child: const Icon(Icons.notifications_none)),
+          icon: Badge(isLabelVisible: st.badge && st.unreadCount > 0, label: Text('${st.unreadCount}'), child: const Icon(Icons.notifications_none)),
         ),
       ]),
     );

@@ -164,7 +164,9 @@ class StaffPage extends StatelessWidget {
       LayoutBuilder(builder: (c, k) {
         final cols = k.maxWidth >= 800 ? 2 : 1;
         final cw = (k.maxWidth - 40 - (cols - 1) * 12) / cols;
-        return ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 96), children: [
+        return RefreshIndicator(
+          onRefresh: st.refresh,
+          child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(20, 12, 20, 96), children: [
           Text('Çalışanlar', style: Theme.of(c).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
           Text('${st.users.length} hesap kayıtlı'),
@@ -196,7 +198,8 @@ class StaffPage extends StatelessWidget {
                 ),
               ),
           ]),
-        ]);
+        ]),
+        );
       }),
       Positioned(right: 20, bottom: 20, child: FloatingActionButton.extended(onPressed: () => addDialog(c), icon: const Icon(Icons.person_add_alt), label: const Text('Çalışan ekle'))),
     ]);
