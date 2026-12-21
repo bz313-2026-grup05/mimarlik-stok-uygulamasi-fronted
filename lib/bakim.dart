@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'models.dart';
 import 'state.dart';
 import 'tema.dart';
@@ -28,22 +29,27 @@ class _BakimPageState extends State<BakimPage> {
 
   /// Periyot/ürün gibi ikincil bilgiler için küçük etiket.
   Widget _etiket(BuildContext c, IconData i, String metin) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-            color: Theme.of(c).dividerColor.withValues(alpha: .15), borderRadius: BorderRadius.circular(8)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(i, size: 12),
-          const SizedBox(width: 4),
-          Text(metin, style: const TextStyle(fontSize: 11)),
-        ]),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: Theme.of(c).dividerColor.withValues(alpha: .15),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(i, size: 12),
+        const SizedBox(width: 4),
+        Text(metin, style: const TextStyle(fontSize: 11)),
+      ],
+    ),
+  );
 
   (String, Color) durum(JobStatus s, Color p) => switch (s) {
-        JobStatus.planned => ('Planlı', const Color(0xFF2F6F8F)),
-        JobStatus.waiting => ('Bekliyor', const Color(0xFFB8860B)),
-        JobStatus.inProgress => ('Devam ediyor', p),
-        JobStatus.done => ('Tamamlandı', const Color(0xFF5E6E65)),
-      };
+    JobStatus.planned => ('Planlı', const Color(0xFF2F6F8F)),
+    JobStatus.waiting => ('Bekliyor', const Color(0xFFB8860B)),
+    JobStatus.inProgress => ('Devam ediyor', p),
+    JobStatus.done => ('Tamamlandı', const Color(0xFF5E6E65)),
+  };
 
   DateTime get _yarin {
     final n = DateTime.now();
@@ -64,43 +70,54 @@ class _BakimPageState extends State<BakimPage> {
     showModalBottomSheet(
       context: c,
       builder: (d) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-              title: Text(j.site,
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(j.task)),
-          for (final s in JobStatus.values)
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             ListTile(
-              leading: Icon(j.status == s
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_off),
-              title: Text(durum(s, Theme.of(c).colorScheme.primary).$1),
-              onTap: () {
-                Navigator.pop(d);
-                st.setJobStatus(j, s);
-              },
+              title: Text(
+                j.site,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(j.task),
             ),
-          if (j.period != JobPeriod.none)
-            ListTile(
-              leading: const Icon(Icons.repeat_outlined),
-              title: const Text('Periyodu durdur'),
-              subtitle: Text('Şu an: ${j.period.label}'),
-              onTap: () async {
-                Navigator.pop(d);
-                if (await st.stopJobPeriod(j) && c.mounted) snack(c, 'Periyodik tekrar durduruldu.');
-              },
-            ),
-          if (j.status == JobStatus.done)
-            ListTile(
-              leading:
-                  const Icon(Icons.delete_outline, color: Colors.redAccent),
-              title: const Text('Kaydı sil'),
-              onTap: () {
-                Navigator.pop(d);
-                sil(c, j);
-              },
-            ),
-        ]),
+            for (final s in JobStatus.values)
+              ListTile(
+                leading: Icon(
+                  j.status == s
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                ),
+                title: Text(durum(s, Theme.of(c).colorScheme.primary).$1),
+                onTap: () {
+                  Navigator.pop(d);
+                  st.setJobStatus(j, s);
+                },
+              ),
+            if (j.period != JobPeriod.none)
+              ListTile(
+                leading: const Icon(Icons.repeat_outlined),
+                title: const Text('Periyodu durdur'),
+                subtitle: Text('Şu an: ${j.period.label}'),
+                onTap: () async {
+                  Navigator.pop(d);
+                  if (await st.stopJobPeriod(j) && c.mounted)
+                    snack(c, 'Periyodik tekrar durduruldu.');
+                },
+              ),
+            if (j.status == JobStatus.done)
+              ListTile(
+                leading: const Icon(
+                  Icons.delete_outline,
+                  color: Colors.redAccent,
+                ),
+                title: const Text('Kaydı sil'),
+                onTap: () {
+                  Navigator.pop(d);
+                  sil(c, j);
+                },
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -113,11 +130,13 @@ class _BakimPageState extends State<BakimPage> {
         content: Text('${j.site} - ${j.task} kaydı silinsin mi?'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(d, false),
-              child: const Text('Vazgeç')),
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Vazgeç'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(d, true),
-              child: const Text('Sil')),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Sil'),
+          ),
         ],
       ),
     );
@@ -131,15 +150,18 @@ class _BakimPageState extends State<BakimPage> {
       context: c,
       builder: (d) => AlertDialog(
         title: const Text('Tamamlananları temizle'),
-        content:
-            Text('Tamamlanan $n kayıt silinsin mi? Bu işlem geri alınamaz.'),
+        content: Text(
+          'Tamamlanan $n kayıt silinsin mi? Bu işlem geri alınamaz.',
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(d, false),
-              child: const Text('Vazgeç')),
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Vazgeç'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(d, true),
-              child: const Text('Hepsini sil')),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Hepsini sil'),
+          ),
         ],
       ),
     );
@@ -164,91 +186,119 @@ class _BakimPageState extends State<BakimPage> {
         builder: (d, set) => AlertDialog(
           title: const Text('Bakım ekle'),
           content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
                   controller: site,
-                  decoration:
-                      const InputDecoration(labelText: 'Yer / müşteri')),
-              const SizedBox(height: 12),
-              TextField(
+                  decoration: const InputDecoration(labelText: 'Yer / müşteri'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
                   controller: task,
-                  decoration: const InputDecoration(labelText: 'Yapılacak iş')),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.event),
-                label: Text(fmt(when)),
-                onPressed: () async {
-                  final n = DateTime.now();
-                  final bugun = DateTime(n.year, n.month, n.day);
-                  final day = await showDatePicker(
-                    context: d,
-                    initialDate: when.isBefore(bugun) ? bugun : when,
-                    firstDate: bugun, // geçmiş günler seçilemez
-                    lastDate: bugun.add(const Duration(days: 365)),
-                  );
-                  if (day == null || !d.mounted) return;
-                  final t =
-                      await zamanSec(d, day, TimeOfDay.fromDateTime(when));
-                  if (t == null) return;
-                  set(() {
-                    err = null;
-                    when = DateTime(
-                        day.year, day.month, day.day, t.hour, t.minute);
-                  });
-                },
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: who,
-                decoration: const InputDecoration(labelText: 'Görevli'),
-                items: [
-                  for (final u in st.users)
-                    DropdownMenuItem(value: u.name, child: Text(u.name))
-                ],
-                onChanged: (v) => set(() => who = v),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<JobPeriod>(
-                initialValue: period,
-                decoration: const InputDecoration(labelText: 'Tekrarlama'),
-                items: [for (final p in JobPeriod.values) DropdownMenuItem(value: p, child: Text(p.label))],
-                onChanged: (v) => set(() => period = v ?? JobPeriod.none),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String?>(
-                initialValue: productId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'İlgili ürün (opsiyonel)'),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('Yok')),
-                  for (final p in st.items) DropdownMenuItem(value: p.id, child: Text(p.name, overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (v) => set(() => productId = v),
-              ),
-              if (err != null)
-                Padding(
+                  decoration: const InputDecoration(labelText: 'Yapılacak iş'),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.event),
+                  label: Text(fmt(when)),
+                  onPressed: () async {
+                    final n = DateTime.now();
+                    final bugun = DateTime(n.year, n.month, n.day);
+                    final day = await showDatePicker(
+                      context: d,
+                      initialDate: when.isBefore(bugun) ? bugun : when,
+                      firstDate: bugun, // geçmiş günler seçilemez
+                      lastDate: bugun.add(const Duration(days: 365)),
+                    );
+                    if (day == null || !d.mounted) return;
+                    final t = await zamanSec(
+                      d,
+                      day,
+                      TimeOfDay.fromDateTime(when),
+                    );
+                    if (t == null) return;
+                    set(() {
+                      err = null;
+                      when = DateTime(
+                        day.year,
+                        day.month,
+                        day.day,
+                        t.hour,
+                        t.minute,
+                      );
+                    });
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: who,
+                  decoration: const InputDecoration(labelText: 'Görevli'),
+                  items: [
+                    for (final u in st.users)
+                      DropdownMenuItem(value: u.name, child: Text(u.name)),
+                  ],
+                  onChanged: (v) => set(() => who = v),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<JobPeriod>(
+                  initialValue: period,
+                  decoration: const InputDecoration(labelText: 'Tekrarlama'),
+                  items: [
+                    for (final p in JobPeriod.values)
+                      DropdownMenuItem(value: p, child: Text(p.label)),
+                  ],
+                  onChanged: (v) => set(() => period = v ?? JobPeriod.none),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String?>(
+                  initialValue: productId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'İlgili ürün (opsiyonel)',
+                  ),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Yok')),
+                    for (final p in st.items)
+                      DropdownMenuItem(
+                        value: p.id,
+                        child: Text(p.name, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (v) => set(() => productId = v),
+                ),
+                if (err != null)
+                  Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Text(err!,
-                        style:
-                            TextStyle(color: Theme.of(d).colorScheme.error))),
-            ]),
+                    child: Text(
+                      err!,
+                      style: TextStyle(color: Theme.of(d).colorScheme.error),
+                    ),
+                  ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(d), child: const Text('Vazgeç')),
+              onPressed: () => Navigator.pop(d),
+              child: const Text('Vazgeç'),
+            ),
             FilledButton(
               onPressed: busy
                   ? null
                   : () async {
                       set(() => busy = true);
-                      final e = await st.addJob(MaintenanceJob(
+                      final e = await st.addJob(
+                        MaintenanceJob(
                           id: '',
                           site: site.text.trim(),
                           task: task.text.trim(),
                           assignee: who ?? '-',
                           when: when,
                           period: period,
-                          productId: productId));
+                          productId: productId,
+                        ),
+                      );
                       if (!d.mounted) return;
                       if (e != null) {
                         set(() {
@@ -279,165 +329,246 @@ class _BakimPageState extends State<BakimPage> {
         .where((j) => j.when.isBefore(_yarin.add(const Duration(days: 6))))
         .length;
     final l = liste;
-    return Stack(children: [
-      LayoutBuilder(builder: (c, k) {
-        final cols = k.maxWidth >= 800 ? 2 : 1;
-        final cw = (k.maxWidth - 40 - (cols - 1) * 12) / cols;
-        Widget ozet(String t, int v) => Expanded(
+    return Stack(
+      children: [
+        LayoutBuilder(
+          builder: (c, k) {
+            final cols = k.maxWidth >= 800 ? 2 : 1;
+            final cw = (k.maxWidth - 40 - (cols - 1) * 12) / cols;
+            Widget ozet(String t, int v) => Expanded(
               child: box(
-                  c,
-                  Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(t, style: const TextStyle(fontSize: 12)),
-                        Text('$v',
-                            style: const TextStyle(
-                                fontSize: 28, fontWeight: FontWeight.w700)),
-                        const Text('iş planlı', style: TextStyle(fontSize: 11)),
-                      ])),
-            );
-        return RefreshIndicator(
-          onRefresh: st.refresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
-            children: [
-              Text('Bakım',
-                  style: Theme.of(c).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700, color: cs.primary)),
-              const Text('Planlı bakım işleri'),
-              if (!st.isAdmin)
-                const Padding(
-                    padding: EdgeInsets.only(top: 4),
-                    child: Text(
-                        'Salt okunur: bu sayfada değişiklik yapamazsın.',
-                        style: TextStyle(fontSize: 12))),
-              const SizedBox(height: 14),
-              Row(children: [
-                ozet('Bugün', bugun),
-                const SizedBox(width: 12),
-                ozet('Bu hafta', hafta)
-              ]),
-              const SizedBox(height: 12),
-              Wrap(spacing: 8, children: [
-                for (var i = 0; i < filtreler.length; i++)
-                  ChoiceChip(
-                      label: Text(filtreler[i]),
-                      selected: f == i,
-                      onSelected: (_) => setState(() => f = i)),
-              ]),
-              const SizedBox(height: 12),
-              if (st.isAdmin && f == 2 && l.isNotEmpty)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                      icon: const Icon(Icons.delete_sweep_outlined),
-                      label: const Text('Tamamlananları temizle'),
-                      onPressed: () => hepsiniSil(c)),
+                c,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t, style: const TextStyle(fontSize: 12)),
+                    Text(
+                      '$v',
+                      style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Text('iş planlı', style: TextStyle(fontSize: 11)),
+                  ],
                 ),
-              if (l.isEmpty)
-                const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Center(child: Text('Bu listede iş yok.'))),
-              Wrap(spacing: 12, runSpacing: 12, children: [
-                for (final j in l)
-                  SizedBox(
-                    width: cw,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: st.isAdmin
-                          ? () => durumSecimi(c, j)
-                          : null, // çalışan sadece görür
-                      child: box(
-                          c,
-                          Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(children: [
-                                  CircleAvatar(
-                                      backgroundColor:
-                                          durum(j.status, cs.primary)
-                                              .$2
-                                              .withValues(alpha: .15),
-                                      child: Icon(Icons.build_outlined,
-                                          color:
-                                              durum(j.status, cs.primary).$2)),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                      child: Column(
+              ),
+            );
+            return RefreshIndicator(
+              onRefresh: st.refresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
+                children: [
+                  Text(
+                    'Bakım',
+                    style: Theme.of(c).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: cs.primary,
+                    ),
+                  ),
+                  const Text('Planlı bakım işleri'),
+                  if (!st.isAdmin)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Salt okunur: bu sayfada değişiklik yapamazsın.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      ozet('Bugün', bugun),
+                      const SizedBox(width: 12),
+                      ozet('Bu hafta', hafta),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (var i = 0; i < filtreler.length; i++)
+                        ChoiceChip(
+                          label: Text(filtreler[i]),
+                          selected: f == i,
+                          onSelected: (_) => setState(() => f = i),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (st.isAdmin && f == 2 && l.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.delete_sweep_outlined),
+                        label: const Text('Tamamlananları temizle'),
+                        onPressed: () => hepsiniSil(c),
+                      ),
+                    ),
+                  if (l.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(child: Text('Bu listede iş yok.')),
+                    ),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      for (final j in l)
+                        SizedBox(
+                          width: cw,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: st.isAdmin
+                                ? () => durumSecimi(c, j)
+                                : null, // çalışan sadece görür
+                            child: box(
+                              c,
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      CircleAvatar(
+                                        backgroundColor: durum(
+                                          j.status,
+                                          cs.primary,
+                                        ).$2.withValues(alpha: .15),
+                                        child: Icon(
+                                          Icons.build_outlined,
+                                          color: durum(j.status, cs.primary).$2,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                        Text(j.site,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.w700)),
-                                        Text(j.task,
-                                            style:
-                                                const TextStyle(fontSize: 12)),
-                                      ])),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 4),
-                                    decoration: BoxDecoration(
-                                        color: durum(j.status, cs.primary)
-                                            .$2
-                                            .withValues(alpha: .15),
-                                        borderRadius:
-                                            BorderRadius.circular(10)),
-                                    child: Text(durum(j.status, cs.primary).$1,
-                                        style: TextStyle(
+                                            Text(
+                                              j.site,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            Text(
+                                              j.task,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: durum(
+                                            j.status,
+                                            cs.primary,
+                                          ).$2.withValues(alpha: .15),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          durum(j.status, cs.primary).$1,
+                                          style: TextStyle(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w700,
-                                            color: durum(j.status, cs.primary)
-                                                .$2)),
+                                            color: durum(
+                                              j.status,
+                                              cs.primary,
+                                            ).$2,
+                                          ),
+                                        ),
+                                      ),
+                                      if (st.isAdmin &&
+                                          j.status == JobStatus.done)
+                                        IconButton(
+                                          tooltip: 'Sil',
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                            color: Colors.redAccent,
+                                          ),
+                                          onPressed: () => sil(c, j),
+                                        ),
+                                    ],
                                   ),
-                                  if (st.isAdmin && j.status == JobStatus.done)
-                                    IconButton(
-                                        tooltip: 'Sil',
-                                        icon: const Icon(Icons.delete_outline,
-                                            color: Colors.redAccent),
-                                        onPressed: () => sil(c, j)),
-                                ]),
-                                const SizedBox(height: 10),
-                                Row(children: [
-                                  const Icon(Icons.schedule, size: 14),
-                                  const SizedBox(width: 4),
-                                  Text(fmt(j.when),
-                                      style: const TextStyle(fontSize: 12)),
-                                  const SizedBox(width: 16),
-                                  const Icon(Icons.person_outline, size: 14),
-                                  const SizedBox(width: 4),
-                                  Text(j.assignee,
-                                      style: const TextStyle(fontSize: 12)),
-                                ]),
-                                if (j.period != JobPeriod.none || j.productName != null)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Wrap(spacing: 6, runSpacing: 4, children: [
-                                      if (j.period != JobPeriod.none)
-                                        _etiket(c, Icons.repeat_outlined, j.period.label),
-                                      if (j.productName != null) _etiket(c, Icons.inventory_2_outlined, j.productName!),
-                                    ]),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.schedule, size: 14),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        fmt(j.when),
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      const Icon(
+                                        Icons.person_outline,
+                                        size: 14,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        j.assignee,
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ],
                                   ),
-                              ])),
-                    ),
+                                  if (j.period != JobPeriod.none ||
+                                      j.productName != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: [
+                                          if (j.period != JobPeriod.none)
+                                            _etiket(
+                                              c,
+                                              Icons.repeat_outlined,
+                                              j.period.label,
+                                            ),
+                                          if (j.productName != null)
+                                            _etiket(
+                                              c,
+                                              Icons.inventory_2_outlined,
+                                              j.productName!,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-              ]),
-            ],
-          ),
-        );
-      }),
-      if (st.isAdmin)
-        Positioned(
+                ],
+              ),
+            );
+          },
+        ),
+        if (st.isAdmin)
+          Positioned(
             right: 20,
             bottom: 20,
             child: FloatingActionButton.extended(
-                onPressed: () => ekleDialog(c),
-                icon: const Icon(Icons.add),
-                label: const Text('Bakım ekle'))),
-    ]);
+              onPressed: () => ekleDialog(c),
+              icon: const Icon(Icons.add),
+              label: const Text('Bakım ekle'),
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -470,8 +601,8 @@ Future<TimeOfDay?> zamanSec(BuildContext c, DateTime day, TimeOfDay initial) {
   int? m = h == null
       ? null
       : (dkGecerli(h, (initial.minute ~/ 5) * 5)
-          ? (initial.minute ~/ 5) * 5
-          : ilkDk(h));
+            ? (initial.minute ~/ 5) * 5
+            : ilkDk(h));
 
   return showDialog<TimeOfDay>(
     context: c,
@@ -480,29 +611,35 @@ Future<TimeOfDay?> zamanSec(BuildContext c, DateTime day, TimeOfDay initial) {
         title: const Text('Saat seç'),
         content: SingleChildScrollView(
           child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Saat'),
-                const SizedBox(height: 8),
-                Wrap(spacing: 6, runSpacing: 6, children: [
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Saat'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
                   for (var i = 0; i < 24; i++)
                     ChoiceChip(
                       label: Text(i.toString().padLeft(2, '0')),
                       selected: h == i,
                       onSelected: saatGecerli(i)
                           ? (_) => set(() {
-                                h = i;
-                                if (m == null || !dkGecerli(i, m!))
-                                  m = ilkDk(i);
-                              })
+                              h = i;
+                              if (m == null || !dkGecerli(i, m!)) m = ilkDk(i);
+                            })
                           : null, // geçmiş saat: tıklanamaz
                     ),
-                ]),
-                const SizedBox(height: 16),
-                const Text('Dakika'),
-                const SizedBox(height: 8),
-                Wrap(spacing: 6, runSpacing: 6, children: [
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text('Dakika'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
                   for (var x = 0; x < 60; x += 5)
                     ChoiceChip(
                       label: Text(x.toString().padLeft(2, '0')),
@@ -511,16 +648,21 @@ Future<TimeOfDay?> zamanSec(BuildContext c, DateTime day, TimeOfDay initial) {
                           ? (_) => set(() => m = x)
                           : null,
                     ),
-                ]),
-                if (h == null)
-                  const Padding(
-                      padding: EdgeInsets.only(top: 12),
-                      child: Text('Bugün için uygun saat kalmadı.')),
-              ]),
+                ],
+              ),
+              if (h == null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: Text('Bugün için uygun saat kalmadı.'),
+                ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(d), child: const Text('Vazgeç')),
+            onPressed: () => Navigator.pop(d),
+            child: const Text('Vazgeç'),
+          ),
           FilledButton(
             onPressed: h != null && m != null
                 ? () => Navigator.pop(d, TimeOfDay(hour: h!, minute: m!))

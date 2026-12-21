@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/material.dart';
+
 import 'config.dart';
 import 'models.dart';
 import 'validators.dart';
@@ -30,7 +32,8 @@ class AppState extends ChangeNotifier {
   int catIndex(String c) => categories.indexOf(c);
   int get total => items.fold(0, (a, p) => a + p.qty);
   List<Product> get low => items.where((p) => p.low).toList();
-  int catSum(String c) => items.where((p) => p.cat == c).fold(0, (a, p) => a + p.qty);
+  int catSum(String c) =>
+      items.where((p) => p.cat == c).fold(0, (a, p) => a + p.qty);
 
   /// Ana sayfadaki özet kartları için: sunucudaki gösterge paneli değeri varsa onu, yoksa yerel hesabı kullanır.
   int get activeProductCount => dashboard?.activeProductCount ?? items.length;
@@ -39,7 +42,11 @@ class AppState extends ChangeNotifier {
   List<(String, String, IconData)> get tabs => [
         ('home', 'Ana Sayfa', Icons.dashboard_outlined),
         ('stock', 'Stoklar', Icons.inventory_2_outlined),
-        ('maintenance', 'Bakım', Icons.build_outlined), // çalışan da görür, sadece okur
+        (
+          'maintenance',
+          'Bakım',
+          Icons.build_outlined,
+        ), // çalışan da görür, sadece okur
         if (isAdmin) ('staff', 'Çalışanlar', Icons.group_outlined),
         ('settings', 'Ayarlar', Icons.settings_outlined),
       ];
@@ -68,7 +75,8 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- Oturum ----
-  bool restoring = true; // "Beni hatırla" ile kaydedilmiş oturum denetlenirken true
+  bool restoring =
+      true; // "Beni hatırla" ile kaydedilmiş oturum denetlenirken true
 
   Future<String?> login(String u, String p, {bool rememberMe = false}) async {
     error = null;
@@ -182,7 +190,8 @@ class AppState extends ChangeNotifier {
     if (!isAdmin) return 'Bu işlem için yetkiniz yok.';
     final n = name.trim();
     if (n.isEmpty) return 'Kategori adı boş olamaz.';
-    if (cats.any((k) => kucukHarf(k) == kucukHarf(n))) return 'Bu kategori zaten var.';
+    if (cats.any((k) => kucukHarf(k) == kucukHarf(n)))
+      return 'Bu kategori zaten var.';
     try {
       categories.add(await repo.createCategory(n));
       notifyListeners();
@@ -201,7 +210,11 @@ class AppState extends ChangeNotifier {
     p.qty = target;
     notifyListeners();
     try {
-      await repo.setQuantity(p.id, target, delta: delta); // backend 'amount' bir hareket miktarıdır, hedef değer değil
+      await repo.setQuantity(
+        p.id,
+        target,
+        delta: delta,
+      ); // backend 'amount' bir hareket miktarıdır, hedef değer değil
     } catch (e) {
       p.qty = old;
       _fail(e);
@@ -209,10 +222,18 @@ class AppState extends ChangeNotifier {
   }
 
   /// Ürünün hasar/fire kaydını oluşturur (admin ve çalışan kullanabilir); miktarı sunucudan güncel alır.
-  Future<String?> reportDamage(Product p, num quantity, String? description) async {
+  Future<String?> reportDamage(
+    Product p,
+    num quantity,
+    String? description,
+  ) async {
     if (quantity <= 0) return 'Miktar sıfırdan büyük olmalı.';
     try {
-      await repo.reportDamage(p.id, quantity, description?.trim().isEmpty == true ? null : description?.trim());
+      await repo.reportDamage(
+        p.id,
+        quantity,
+        description?.trim().isEmpty == true ? null : description?.trim(),
+      );
       await refresh();
       return null;
     } catch (e) {
@@ -258,7 +279,8 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      if (e is! ApiException || e.status != 401) await refresh(); // önce yenile, yoksa hata mesajını siler
+      if (e is! ApiException || e.status != 401)
+        await refresh(); // önce yenile, yoksa hata mesajını siler
       _fail(e);
       return false;
     }
@@ -271,7 +293,8 @@ class AppState extends ChangeNotifier {
     final mailErr = validateEmail(u);
     if (mailErr != null) return mailErr;
     if (p.length < 4) return 'Şifre en az 4 karakter olmalı.';
-    if (users.any((x) => x.u.toLowerCase() == u.trim().toLowerCase())) return 'Bu e-posta adresi zaten kayıtlı.';
+    if (users.any((x) => x.u.toLowerCase() == u.trim().toLowerCase()))
+      return 'Bu e-posta adresi zaten kayıtlı.';
     try {
       users.add(await repo.createUser(name.trim(), u.trim(), p, r));
       notifyListeners();
@@ -308,9 +331,11 @@ class AppState extends ChangeNotifier {
   // ---- Bakım (admin) ----
   Future<String?> addJob(MaintenanceJob j) async {
     if (!isAdmin) return 'Bu işlem için yetkiniz yok.';
-    if (j.site.trim().isEmpty || j.task.trim().isEmpty) return 'Yer ve yapılacak iş boş olamaz.';
+    if (j.site.trim().isEmpty || j.task.trim().isEmpty)
+      return 'Yer ve yapılacak iş boş olamaz.';
     final n = DateTime.now();
-    if (j.when.isBefore(DateTime(n.year, n.month, n.day, n.hour, n.minute))) return 'Geçmiş bir tarih veya saat seçilemez.';
+    if (j.when.isBefore(DateTime(n.year, n.month, n.day, n.hour, n.minute)))
+      return 'Geçmiş bir tarih veya saat seçilemez.';
     final gorevli = users.where((x) => x.name == j.assignee).toList();
     if (gorevli.isEmpty) return 'Görevli bulunamadı.';
     j.assigneeId = gorevli.first.id;
@@ -392,8 +417,11 @@ class AppState extends ChangeNotifier {
   double textScale = 1.0;
   int defaultMin = 10;
 
-  UserSettings get _currentSettings =>
-      UserSettings(darkThemeEnabled: mode == ThemeMode.dark, textScale: textScale, criticalStockBadgeEnabled: badge);
+  UserSettings get _currentSettings => UserSettings(
+        darkThemeEnabled: mode == ThemeMode.dark,
+        textScale: textScale,
+        criticalStockBadgeEnabled: badge,
+      );
 
   /// Değişikliği hemen yansıtır, ardından sunucuya kaydeder (hata olursa sessizce yoksayılır; ekran yine de güncel kalır).
   Future<void> _saveSettings() async {

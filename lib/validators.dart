@@ -7,10 +7,14 @@ String? validateEmail(String? value) {
   if (s.length > 254) return 'E-posta adresi çok uzun.';
   if (s.contains(' ')) return 'E-posta adresinde boşluk olamaz.';
   final at = s.indexOf('@');
-  if (at <= 0 || at != s.lastIndexOf('@')) return 'Geçerli bir e-posta adresi gir.';
+  if (at <= 0 || at != s.lastIndexOf('@'))
+    return 'Geçerli bir e-posta adresi gir.';
   final local = s.substring(0, at);
   final domain = s.substring(at + 1);
-  if (local.length > 64 || local.startsWith('.') || local.endsWith('.') || local.contains('..')) {
+  if (local.length > 64 ||
+      local.startsWith('.') ||
+      local.endsWith('.') ||
+      local.contains('..')) {
     return 'Geçerli bir e-posta adresi gir.';
   }
   if (!RegExp(r"^[A-Za-z0-9.!#%&'*+/=?^_`{|}~-]+$").hasMatch(local)) {
@@ -19,7 +23,11 @@ String? validateEmail(String? value) {
   final labels = domain.split('.');
   if (labels.length < 2) return 'Geçerli bir e-posta adresi gir.';
   for (final l in labels) {
-    if (l.isEmpty || l.length > 63 || l.startsWith('-') || l.endsWith('-') || !RegExp(r'^[A-Za-z0-9-]+$').hasMatch(l)) {
+    if (l.isEmpty ||
+        l.length > 63 ||
+        l.startsWith('-') ||
+        l.endsWith('-') ||
+        !RegExp(r'^[A-Za-z0-9-]+$').hasMatch(l)) {
       return 'Geçerli bir e-posta adresi gir.';
     }
   }
@@ -29,8 +37,8 @@ String? validateEmail(String? value) {
   return null;
 }
 
-String? validateRequired(String? value, String ad) => (value ?? '').isEmpty ? '$ad gerekli.' : null;
-
+String? validateRequired(String? value, String ad) =>
+    (value ?? '').isEmpty ? '$ad gerekli.' : null;
 
 //şifre kontrolü
 String? validatePassword(String? value) {
