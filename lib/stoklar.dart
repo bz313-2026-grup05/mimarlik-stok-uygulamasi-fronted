@@ -495,7 +495,7 @@ class _StockPageState extends State<StockPage> {
       c,
       p: const EdgeInsets.fromLTRB(12, 10, 4, 10),
       Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 2),
