@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'state.dart';
@@ -154,6 +156,7 @@ class _LoginState extends State<Login> {
                               )
                             : const Text('Giriş yap'),
                       ),
+                      if (busy) const UyanmaNotu(),
                     ],
                   ),
                 ),
@@ -164,4 +167,39 @@ class _LoginState extends State<Login> {
       ),
     );
   }
+}
+
+/// Sunucu uykudaysa bekleme uzar; birkaç saniye sonra nedenini yazar.
+class UyanmaNotu extends StatefulWidget {
+  const UyanmaNotu({super.key});
+  @override
+  State<UyanmaNotu> createState() => _UyanmaNotuState();
+}
+
+class _UyanmaNotuState extends State<UyanmaNotu> {
+  bool goster = false;
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(seconds: 5), () => setState(() => goster = true));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) => goster
+      ? const Padding(
+          padding: EdgeInsets.only(top: 16),
+          child: Text(
+            'Sunucu uyanıyor. İlk açılış 2-3 dakika sürebilir, lütfen bekle.',
+            textAlign: TextAlign.center,
+          ),
+        )
+      : const SizedBox.shrink();
 }

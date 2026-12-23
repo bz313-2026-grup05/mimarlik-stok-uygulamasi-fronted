@@ -17,7 +17,19 @@ class ApiRepository implements Repository {
   ApiRepository(this.baseUrl, {http.Client? client}) : _client = client ?? http.Client();
 
   static const _sure = Duration(seconds: 15);
-  static const _yedekSuresi = Duration(minutes: 3);
+  static const _yedekSuresi = Duration(minutes: 4);
+
+  /// Render'ın ücretsiz planı 15 dakika istek gelmezse sunucuyu uyutur; uyanması 2-3 dakika sürebilir.
+  /// Bu yüzden bir süredir yanıt alınmadıysa daha uzun beklenir.
+  static const _uyanmaSuresi = Duration(minutes: 4);
+  DateTime? _sonYanit;
+
+  Duration get _beklemeSuresi {
+    final son = _sonYanit;
+    return son != null && DateTime.now().difference(son) < const Duration(minutes: 10)
+        ? _sure
+        : _uyanmaSuresi;
+  }
 
   /// Tüm istekler buradan geçer: token ekler, JSON çözer, hataları ApiException'a çevirir.
   Future<dynamic> _send(String method, String path, [Map<String, dynamic>? body]) async {
@@ -32,7 +44,7 @@ class ApiRepository implements Repository {
 
   /// Başarılı yanıtı ham olarak döner, hataları ApiException'a çevirir.
   Future<http.Response> _gonder(String method, String path,
-      {Map<String, dynamic>? body, Duration sure = _sure}) async {
+      {Map<String, dynamic>? body, Duration? sure}) async {
     final req = http.Request(method, Uri.parse('$baseUrl$path'));
     req.headers['Accept'] = 'application/json';
     if (_token != null) req.headers['Authorization'] = 'Bearer $_token';
@@ -43,7 +55,8 @@ class ApiRepository implements Repository {
 
     final http.Response r;
     try {
-      r = await _client.send(req).then(http.Response.fromStream).timeout(sure);
+      r = await _client.send(req).then(http.Response.fromStream).timeout(sure ?? _beklemeSuresi);
+      if (r.statusCode < 500) _sonYanit = DateTime.now();
     } on TimeoutException {
       throw const ApiException('Sunucu zamanında yanıt vermedi. Tekrar dene.');
     } catch (_) {

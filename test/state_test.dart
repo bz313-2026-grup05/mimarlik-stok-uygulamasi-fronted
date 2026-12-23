@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -8,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:makpeyzaj/arkaplan.dart';
 import 'package:makpeyzaj/data/api_repository.dart';
 import 'package:makpeyzaj/data/repository.dart';
+import 'package:makpeyzaj/giris.dart';
 import 'package:makpeyzaj/models.dart';
 import 'package:makpeyzaj/state.dart';
 
@@ -238,5 +240,35 @@ void main() {
     kod = 403;
     await expectLater(repo.backup(),
         throwsA(isA<ApiException>().having((e) => e.message, 'mesaj', 'Yetki yok')));
+  });
+
+  testWidgets('uyuyan sunucu beklenir, uyandıktan sonra süre kısalır', (t) async {
+    var gecikme = const Duration(seconds: 160);
+    final repo = ApiRepository('http://s/api', client: MockClient((r) async {
+      await Future<void>.delayed(gecikme);
+      return http.Response('[]', 200);
+    }));
+    List<Object>? ilk;
+    repo.categories().then((l) => ilk = l);
+    await t.pump(const Duration(seconds: 100));
+    expect(ilk, isNull);
+    await t.pump(const Duration(seconds: 61));
+    expect(ilk, isEmpty);
+
+    Object? hata;
+    gecikme = const Duration(seconds: 30);
+    repo.categories().then((_) {}, onError: (Object e) {
+      hata = e;
+    });
+    await t.pump(const Duration(seconds: 16));
+    expect(hata, isA<ApiException>());
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('uzun beklemede uyanma notu görünür', (t) async {
+    await t.pumpWidget(const MaterialApp(home: UyanmaNotu()));
+    expect(find.textContaining('Sunucu uyanıyor'), findsNothing);
+    await t.pump(const Duration(seconds: 6));
+    expect(find.textContaining('Sunucu uyanıyor'), findsOneWidget);
   });
 }
