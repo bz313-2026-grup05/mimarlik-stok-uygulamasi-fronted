@@ -5,5 +5,5 @@
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Geliştirmede yerel sunucuya http ile bağlanılır; release sürümü yalnızca https kullanır. -->
-    <application android:usesCleartextTraffic="true"/>
+    <application android:allowBackup="false" android:usesCleartextTraffic="true"/> <!-- NOSONAR: yalnızca geliştirme -->
 </manifest>
