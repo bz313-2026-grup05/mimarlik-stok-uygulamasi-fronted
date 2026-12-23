@@ -5,9 +5,61 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:makpeyzaj/data/api_repository.dart';
+import 'package:flutter/material.dart';
+import 'package:makpeyzaj/anasayfa.dart';
+import 'package:makpeyzaj/bildirimler.dart';
 import 'package:makpeyzaj/models.dart';
+import 'package:makpeyzaj/state.dart';
 
 void main() {
+  testWidgets('çalışan ana sayfası veriler sonradan gelince güncellenir', (t) async {
+    st.user = User(id: '2', u: 'ali@test.com', name: 'Ali', role: Role.worker);
+    addTearDown(() => st..user = null..items = []);
+    await t.pumpWidget(const MaterialApp(home: Scaffold(body: WorkerHome())));
+    expect(find.text('14'), findsNothing);
+    st.items = [Product('1', 'Selvi', 'Ağaçlar', 14, 2)];
+    st.clearError(); // dinleyicilere haber verir
+    await t.pump();
+    expect(find.text('14'), findsOneWidget);
+  });
+
+  testWidgets('gün sonu raporu tüm satırlarıyla görünür ve stoklara götürür', (t) async {
+    final rapor = TaskNotification.fromJson({
+      'id': 9, 'title': 'Gün sonu stok raporu - 24.12.2026', 'type': 'GENERAL',
+      'message': 'Toplam: 5 eklendi, 4 çıkarıldı\n\nAli: 5 eklendi, 4 çıkarıldı\n• Selvi: 5 eklendi, 4 çıkarıldı',
+    });
+    addTearDown(() => st.user = null);
+    st.user = User(id: '1', u: 'a@test.com', name: 'Mert', role: Role.admin);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Alerts([rapor]))));
+    expect(find.textContaining('• Selvi: 5 eklendi, 4 çıkarıldı'), findsOneWidget);
+    expect(rapor.isReport, isTrue);
+    await t.tap(find.text(rapor.title));
+    expect(st.tab, 'stock');
+  });
+
+  test('panel okunmuş olsa da son 5 bildirimi ve tüm okunmamışları gösterir', () {
+    TaskNotification n(int gun, bool okundu) => TaskNotification(
+        id: '$gun', title: '', message: '', isRead: okundu, createdAt: DateTime(2026, 12, gun));
+    final s = AppState(ApiRepository('http://localhost'));
+    s.taskNotifications = [for (var g = 1; g <= 8; g++) n(g, g != 2)];
+    s.notifications = [
+      StockNotification(id: '9', title: '', message: '', isRead: true,
+          createdAt: DateTime(2026, 12, 9), categoryName: null, resolved: false),
+    ];
+    expect(s.panelNotifications.map((x) => x.id), ['9', '8', '7', '6', '5', '2']);
+    expect(s.badgeCount, 1);
+  });
+
+  test('özel bakım periyodu backend alanlarıyla gidip gelir', () {
+    final j = MaintenanceJob.fromJson({
+      'id': 1, 'name': 'Site', 'scheduledDateTime': '2026-12-28T10:00:00',
+      'period': 'CUSTOM', 'periodInterval': 10, 'periodUnit': 'DAY',
+    });
+    expect(j.periodLabel, '10 günde bir');
+    expect(j.toJson(), containsPair('periodInterval', 10));
+    expect(j.toJson(), containsPair('periodUnit', 'DAY'));
+  });
+
   group('ApiRepository backend sözleşme testleri', () {
     test('login, categories, stocks, users, projects ve settings uç noktaları backend DTO formatıyla uyumlu çalışır', () async {
       SharedPreferences.setMockInitialValues({});
@@ -149,11 +201,17 @@ void main() {
         if (req.method == 'GET' && path == '/api/stock-notifications/unread-count') {
           return http.Response(jsonEncode({'unreadCount': 1}), 200);
         }
-        if (req.method == 'PATCH' && path == '/api/stock-notifications/7/read') {
-          return http.Response(jsonEncode({'id': 7, 'isRead': true}), 200);
+        if (req.method == 'GET' && path == '/api/notifications') {
+          return http.Response(
+            jsonEncode([
+              {'id': 8, 'title': 'Yeni bakim', 'message': 'Budama', 'type': 'MAINTENANCE_TIME', 'insertDateTime': '2026-12-15T08:00:00'},
+            ]),
+            200,
+          );
         }
-        if (req.method == 'PATCH' && path == '/api/stock-notifications/read-all') {
-          return http.Response(jsonEncode({'updatedCount': 1}), 200);
+        if (req.method == 'PATCH' && path == '/api/notifications/read') {
+          expect(req.url.queryParameters['ids'], '8,7');
+          return http.Response('', 204);
         }
         if (req.method == 'GET' && path == '/api/v1/dashboard/summary') {
           return http.Response(jsonEncode({'activeProductCount': 4, 'criticalStockCount': 1}), 200);
@@ -185,7 +243,7 @@ void main() {
       expect(prods.single.qty, 3);
       expect(prods.single.min, 10);
 
-      await repo.setQuantity('5', 5, delta: 2);
+      expect(await repo.changeQuantity('5', 2), 5);
 
       final createdUser = await repo.createUser('Veli', 'veli@makpeyzaj.com', '1234', Role.worker);
       expect(createdUser.role, Role.worker);
@@ -220,8 +278,9 @@ void main() {
       final bildirimler = await repo.notifications();
       expect(bildirimler.single.title, 'Kritik stok');
       expect(await repo.unreadNotificationCount(), 1);
-      await repo.markNotificationRead('7', read: true);
-      await repo.markAllNotificationsRead();
+      final gorevBildirimleri = await repo.taskNotifications();
+      expect(gorevBildirimleri.single.createdAt, DateTime(2026, 12, 15, 8));
+      await repo.markNotificationsRead(['8', '7']);
 
       final ozet = await repo.dashboardSummary();
       expect(ozet.activeProductCount, 4);

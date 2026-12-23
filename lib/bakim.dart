@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'models.dart';
 import 'state.dart';
@@ -28,28 +29,28 @@ class _BakimPageState extends State<BakimPage> {
   }
 
   /// Periyot/ürün gibi ikincil bilgiler için küçük etiket.
-  Widget _etiket(BuildContext c, IconData i, String metin) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: Theme.of(c).dividerColor.withValues(alpha: .15),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(i, size: 12),
-            const SizedBox(width: 4),
-            Text(metin, style: const TextStyle(fontSize: 11)),
-          ],
-        ),
-      );
+  Widget _etiket(BuildContext c, IconData i, String metin, {Color? renk}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: (renk ?? Theme.of(c).dividerColor).withValues(alpha: .15),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(i, size: 12, color: renk),
+        const SizedBox(width: 4),
+        Text(metin, style: TextStyle(fontSize: 11, color: renk)),
+      ],
+    ),
+  );
 
   (String, Color) durum(JobStatus s, Color p) => switch (s) {
-        JobStatus.planned => ('Planlı', const Color(0xFF2F6F8F)),
-        JobStatus.waiting => ('Bekliyor', const Color(0xFFB8860B)),
-        JobStatus.inProgress => ('Devam ediyor', p),
-        JobStatus.done => ('Tamamlandı', const Color(0xFF5E6E65)),
-      };
+    JobStatus.planned => ('Planlı', const Color(0xFF2F6F8F)),
+    JobStatus.waiting => ('Bekliyor', const Color(0xFFB8860B)),
+    JobStatus.inProgress => ('Devam ediyor', p),
+    JobStatus.done => ('Tamamlandı', const Color(0xFF5E6E65)),
+  };
 
   DateTime get _yarin {
     final n = DateTime.now();
@@ -88,23 +89,35 @@ class _BakimPageState extends State<BakimPage> {
                       : Icons.radio_button_off,
                 ),
                 title: Text(durum(s, Theme.of(c).colorScheme.primary).$1),
+                subtitle: s == JobStatus.done && !st.isAdmin
+                    ? const Text('Tamamlanan işi yalnızca yönetici geri alabilir.')
+                    : null,
                 onTap: () {
                   Navigator.pop(d);
                   st.setJobStatus(j, s);
                 },
               ),
-            if (j.period != JobPeriod.none)
+            if (st.isAdmin && j.status != JobStatus.done)
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Düzenle'),
+                onTap: () {
+                  Navigator.pop(d);
+                  ekleDialog(c, j);
+                },
+              ),
+            if (st.isAdmin && j.period != JobPeriod.none)
               ListTile(
                 leading: const Icon(Icons.repeat_outlined),
                 title: const Text('Periyodu durdur'),
-                subtitle: Text('Şu an: ${j.period.label}'),
+                subtitle: Text('Şu an: ${j.periodLabel}'),
                 onTap: () async {
                   Navigator.pop(d);
                   if (await st.stopJobPeriod(j) && c.mounted)
                     snack(c, 'Periyodik tekrar durduruldu.');
                 },
               ),
-            if (j.status == JobStatus.done)
+            if (st.isAdmin && j.status == JobStatus.done)
               ListTile(
                 leading: const Icon(
                   Icons.delete_outline,
@@ -172,19 +185,27 @@ class _BakimPageState extends State<BakimPage> {
     if (c.mounted) snack(c, 'Tamamlanan kayıtlar silindi.');
   }
 
-  Future<void> ekleDialog(BuildContext c) async {
-    final site = TextEditingController(), task = TextEditingController();
-    var when = DateTime.now().add(const Duration(hours: 1));
-    String? who = st.users.isEmpty ? null : st.users.first.name;
-    var period = JobPeriod.none;
-    String? productId; // opsiyonel: bu bakımla ilişkili ürün
+  /// Bakım ekler veya düzenler. [eski] null ise yeni bakım.
+  Future<void> ekleDialog(BuildContext c, [MaintenanceJob? eski]) async {
+    final site = TextEditingController(text: eski?.site),
+        task = TextEditingController(text: eski?.task);
+    var when = eski?.when ?? DateTime.now().add(const Duration(hours: 1));
+    final gorevliler = st.activeUsers;
+    // Görevli id ile seçilir. Düzenlenen işin görevlisi pasifse yeniden seçim istenir.
+    String? who = eski == null
+        ? gorevliler.firstOrNull?.id
+        : gorevliler.where((u) => u.id == eski.assigneeId).firstOrNull?.id;
+    var period = eski?.period ?? JobPeriod.none;
+    final aralik = TextEditingController(text: '${eski?.periodInterval ?? 10}');
+    var birim = eski?.periodUnit ?? JobPeriodUnit.day;
+    String? productId = eski?.productId; // opsiyonel: bu bakımla ilişkili ürün
     String? err;
     var busy = false; // çift dokunuşta iki kayıt oluşmasın
     await showDialog(
       context: c,
       builder: (d) => StatefulBuilder(
         builder: (d, set) => AlertDialog(
-          title: const Text('Bakım ekle'),
+          title: Text(eski == null ? 'Bakım ekle' : 'Bakımı düzenle'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -205,11 +226,12 @@ class _BakimPageState extends State<BakimPage> {
                   onPressed: () async {
                     final n = DateTime.now();
                     final bugun = DateTime(n.year, n.month, n.day);
+                    final sinir = bugun.add(const Duration(days: 365));
                     final day = await showDatePicker(
                       context: d,
                       initialDate: when.isBefore(bugun) ? bugun : when,
                       firstDate: bugun, // geçmiş günler seçilemez
-                      lastDate: bugun.add(const Duration(days: 365)),
+                      lastDate: when.isAfter(sinir) ? when : sinir,
                     );
                     if (day == null || !d.mounted) return;
                     final t = await zamanSec(
@@ -233,10 +255,17 @@ class _BakimPageState extends State<BakimPage> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: who,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Görevli'),
                   items: [
-                    for (final u in st.users)
-                      DropdownMenuItem(value: u.name, child: Text(u.name)),
+                    for (final u in gorevliler)
+                      DropdownMenuItem(
+                        value: u.id,
+                        child: Text(
+                          st.userLabel(u),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                   ],
                   onChanged: (v) => set(() => who = v),
                 ),
@@ -250,6 +279,36 @@ class _BakimPageState extends State<BakimPage> {
                   ],
                   onChanged: (v) => set(() => period = v ?? JobPeriod.none),
                 ),
+                if (period == JobPeriod.custom) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: aralik,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(3),
+                          ],
+                          decoration: const InputDecoration(labelText: 'Her'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: DropdownButtonFormField<JobPeriodUnit>(
+                          initialValue: birim,
+                          decoration: const InputDecoration(labelText: 'Birim'),
+                          items: [
+                            for (final b in JobPeriodUnit.values)
+                              DropdownMenuItem(value: b, child: Text(b.label)),
+                          ],
+                          onChanged: (v) => set(() => birim = v ?? birim),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String?>(
                   initialValue: productId,
@@ -259,6 +318,13 @@ class _BakimPageState extends State<BakimPage> {
                   ),
                   items: [
                     const DropdownMenuItem(value: null, child: Text('Yok')),
+                    // İşe bağlı ürün sonradan silinmiş olabilir.
+                    if (eski?.productId != null &&
+                        !st.items.any((p) => p.id == eski!.productId))
+                      DropdownMenuItem(
+                        value: eski!.productId,
+                        child: Text('${eski.productName ?? 'Ürün'} (silinmiş)'),
+                      ),
                     for (final p in st.items)
                       DropdownMenuItem(
                         value: p.id,
@@ -287,18 +353,37 @@ class _BakimPageState extends State<BakimPage> {
               onPressed: busy
                   ? null
                   : () async {
+                      final ozel = period == JobPeriod.custom;
+                      final her = int.tryParse(aralik.text);
+                      if (ozel && (her == null || her < 1 || her > 365)) {
+                        set(() => err = 'Tekrarlama aralığı 1-365 arasında olmalı.');
+                        return;
+                      }
                       set(() => busy = true);
-                      final e = await st.addJob(
-                        MaintenanceJob(
-                          id: '',
-                          site: site.text.trim(),
-                          task: task.text.trim(),
-                          assignee: who ?? '-',
-                          when: when,
-                          period: period,
-                          productId: productId,
-                        ),
+                      final yeni = MaintenanceJob(
+                        id: eski?.id ?? '',
+                        site: site.text.trim(),
+                        task: task.text.trim(),
+                        assignee: gorevliler
+                                .where((u) => u.id == who)
+                                .firstOrNull
+                                ?.name ??
+                            '-',
+                        assigneeId: who ?? '',
+                        address: eski?.address,
+                        status: eski?.status ?? JobStatus.planned,
+                        when: when,
+                        period: period,
+                        periodInterval: ozel ? her : null,
+                        periodUnit: ozel ? birim : null,
+                        periodEndDate: period == JobPeriod.none
+                            ? null
+                            : eski?.periodEndDate,
+                        productId: productId,
                       );
+                      final e = eski == null
+                          ? await st.addJob(yeni)
+                          : await st.updateJob(eski, yeni);
                       if (!d.mounted) return;
                       if (e != null) {
                         set(() {
@@ -336,24 +421,24 @@ class _BakimPageState extends State<BakimPage> {
             final cols = k.maxWidth >= 800 ? 2 : 1;
             final cw = (k.maxWidth - 40 - (cols - 1) * 12) / cols;
             Widget ozet(String t, int v) => Expanded(
-                  child: box(
-                    c,
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(t, style: const TextStyle(fontSize: 12)),
-                        Text(
-                          '$v',
-                          style: const TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const Text('iş planlı', style: TextStyle(fontSize: 11)),
-                      ],
+              child: box(
+                c,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t, style: const TextStyle(fontSize: 12)),
+                    Text(
+                      '$v',
+                      style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                );
+                    const Text('iş planlı', style: TextStyle(fontSize: 11)),
+                  ],
+                ),
+              ),
+            );
             return RefreshIndicator(
               onRefresh: st.refresh,
               child: ListView(
@@ -363,16 +448,16 @@ class _BakimPageState extends State<BakimPage> {
                   Text(
                     'Bakım',
                     style: Theme.of(c).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: cs.primary,
-                        ),
+                      fontWeight: FontWeight.w700,
+                      color: cs.primary,
+                    ),
                   ),
                   const Text('Planlı bakım işleri'),
                   if (!st.isAdmin)
                     const Padding(
                       padding: EdgeInsets.only(top: 4),
                       child: Text(
-                        'Salt okunur: bu sayfada değişiklik yapamazsın.',
+                        'Sana atanan işlere dokunarak durumunu değiştirebilirsin.',
                         style: TextStyle(fontSize: 12),
                       ),
                     ),
@@ -420,9 +505,9 @@ class _BakimPageState extends State<BakimPage> {
                           width: cw,
                           child: InkWell(
                             borderRadius: BorderRadius.circular(20),
-                            onTap: st.isAdmin
+                            onTap: st.canChangeStatus(j)
                                 ? () => durumSecimi(c, j)
-                                : null, // çalışan sadece görür
+                                : null, // çalışan başkasının işini sadece görür
                             child: box(
                               c,
                               Column(
@@ -516,13 +601,17 @@ class _BakimPageState extends State<BakimPage> {
                                         size: 14,
                                       ),
                                       const SizedBox(width: 4),
-                                      Text(
-                                        j.assignee,
-                                        style: const TextStyle(fontSize: 12),
+                                      Flexible(
+                                        child: Text(
+                                          j.assignee,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
                                       ),
                                     ],
                                   ),
-                                  if (j.period != JobPeriod.none ||
+                                  if (j.overdue ||
+                                      j.period != JobPeriod.none ||
                                       j.productName != null)
                                     Padding(
                                       padding: const EdgeInsets.only(top: 6),
@@ -530,11 +619,18 @@ class _BakimPageState extends State<BakimPage> {
                                         spacing: 6,
                                         runSpacing: 4,
                                         children: [
+                                          if (j.overdue)
+                                            _etiket(
+                                              c,
+                                              Icons.warning_amber_rounded,
+                                              'Gecikti',
+                                              renk: cs.error,
+                                            ),
                                           if (j.period != JobPeriod.none)
                                             _etiket(
                                               c,
                                               Icons.repeat_outlined,
-                                              j.period.label,
+                                              j.periodLabel,
                                             ),
                                           if (j.productName != null)
                                             _etiket(
@@ -601,8 +697,8 @@ Future<TimeOfDay?> zamanSec(BuildContext c, DateTime day, TimeOfDay initial) {
   int? m = h == null
       ? null
       : (dkGecerli(h, (initial.minute ~/ 5) * 5)
-          ? (initial.minute ~/ 5) * 5
-          : ilkDk(h));
+            ? (initial.minute ~/ 5) * 5
+            : ilkDk(h));
 
   return showDialog<TimeOfDay>(
     context: c,
@@ -626,10 +722,9 @@ Future<TimeOfDay?> zamanSec(BuildContext c, DateTime day, TimeOfDay initial) {
                       selected: h == i,
                       onSelected: saatGecerli(i)
                           ? (_) => set(() {
-                                h = i;
-                                if (m == null || !dkGecerli(i, m!))
-                                  m = ilkDk(i);
-                              })
+                              h = i;
+                              if (m == null || !dkGecerli(i, m!)) m = ilkDk(i);
+                            })
                           : null, // geçmiş saat: tıklanamaz
                     ),
                 ],

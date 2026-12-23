@@ -3,15 +3,19 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'arkaplan.dart';
 import 'config.dart';
 import 'models.dart';
 import 'validators.dart';
 import 'data/repository.dart';
 import 'data/api_repository.dart';
 
+final messengerKey = GlobalKey<ScaffoldMessengerState>();
+
 class AppState extends ChangeNotifier {
   final Repository repo;
-  AppState(this.repo);
+  final ArkaPlan? arkaPlan;
+  AppState(this.repo, {this.arkaPlan});
 
   User? user;
   ThemeMode mode = ThemeMode.light;
@@ -25,7 +29,24 @@ class AppState extends ChangeNotifier {
   List<MaintenanceJob> jobs = [];
   List<StockNotification> notifications = [];
   int unreadCount = 0;
+  List<TaskNotification> taskNotifications = [];
+  final Set<String> _duyurulan = {}; // ekranda bir kez duyurulmuş görev bildirimleri
+  Timer? _bildirimTimer;
   DashboardSummary? dashboard;
+
+  int get badgeCount =>
+      (badge ? unreadCount : 0) +
+      taskNotifications.where((n) => !n.isRead).length;
+
+  /// Panelde gösterilecekler, en yeni önce: okunmuş olsa da son 5 bildirim ve tüm okunmamışlar.
+  List<AppNotification> get panelNotifications {
+    final l = <AppNotification>[...taskNotifications, ...notifications]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return [
+      for (var i = 0; i < l.length; i++)
+        if (i < 5 || !l[i].isRead) l[i],
+    ];
+  }
 
   bool get isAdmin => user?.role == Role.admin;
   List<String> get cats => categories;
@@ -78,6 +99,9 @@ class AppState extends ChangeNotifier {
   bool restoring =
       true; // "Beni hatırla" ile kaydedilmiş oturum denetlenirken true
 
+  /// Kaydedilmiş oturum var ama sunucuya ulaşılamadı: tekrar deneme ekranı gösterilir.
+  String? restoreError;
+
   Future<String?> login(String u, String p, {bool rememberMe = false}) async {
     error = null;
     try {
@@ -87,6 +111,8 @@ class AppState extends ChangeNotifier {
     }
     tab = 'home';
     error = null;
+    // Token yalnızca "Beni hatırla" ile saklanır; arka plan denetimi onsuz çalışamaz.
+    unawaited(rememberMe ? arkaPlan?.basla() : arkaPlan?.durdur());
     await refresh();
     return null;
   }
@@ -94,19 +120,29 @@ class AppState extends ChangeNotifier {
   /// Uygulama açılışında bir kez çağrılır: "Beni hatırla" ile kaydedilmiş token varsa
   /// denetler ve geçerliyse kullanıcıyı giriş ekranına uğratmadan içeri alır.
   Future<void> tryRestoreSession() async {
+    restoring = true;
+    restoreError = null;
+    notifyListeners();
     try {
       final u = await repo.restoreSession();
       if (u != null) {
         user = u;
         tab = 'home';
+        unawaited(arkaPlan?.basla());
         await refresh();
       }
-    } catch (_) {
-      // Sunucuya ulaşılamadıysa normal giriş ekranına düşülür.
+    } catch (e) {
+      restoreError = e is ApiException ? e.message : 'Oturum açılamadı.';
     } finally {
       restoring = false;
       notifyListeners();
     }
+  }
+
+  /// Tekrar deneme ekranından giriş ekranına geçer; kaydedilmiş oturum silinmez.
+  void skipRestore() {
+    restoreError = null;
+    notifyListeners();
   }
 
   Future<void> logout() async {
@@ -118,6 +154,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _temizle() {
+    unawaited(arkaPlan?.durdur());
     user = null;
     categories = [];
     items = [];
@@ -125,6 +162,10 @@ class AppState extends ChangeNotifier {
     jobs = [];
     notifications = [];
     unreadCount = 0;
+    taskNotifications = [];
+    _duyurulan.clear();
+    _bildirimTimer?.cancel();
+    _bildirimTimer = null;
     dashboard = null;
     filter = null;
     error = null;
@@ -145,6 +186,11 @@ class AppState extends ChangeNotifier {
     }
     await _loadSettings();
     await _loadNotifications();
+    await _loadTaskNotifications();
+    if (user != null) {
+      _bildirimTimer ??=
+          Timer.periodic(const Duration(seconds: 30), (_) => _pollNotifications());
+    }
     try {
       dashboard = await repo.dashboardSummary();
     } catch (_) {}
@@ -157,7 +203,47 @@ class AppState extends ChangeNotifier {
     try {
       notifications = await repo.notifications();
       unreadCount = await repo.unreadNotificationCount();
+      _duyurulduSay(notifications);
     } catch (_) {}
+  }
+
+  void _duyurulduSay(List<AppNotification> l) => unawaited(
+      arkaPlan?.duyurulduSay([for (final n in l) if (!n.isRead) n.id]));
+
+  /// Görev bildirimlerini çeker, yeni gelenleri ekranda duyurur. Yeni görev varsa true döner.
+  Future<bool> _loadTaskNotifications() async {
+    final kim = user?.id;
+    try {
+      final gelen = await repo.taskNotifications();
+      if (kim == null || user?.id != kim) return false; // bu arada çıkış yapıldı
+      taskNotifications = gelen;
+      _duyurulduSay(gelen);
+      final yeni = gelen.where((n) => !n.isRead && _duyurulan.add(n.id)).toList();
+      if (yeni.isEmpty) return false;
+      messengerKey.currentState?.showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(yeni.length > 1
+            ? '${yeni.length} yeni bildiriminiz var.'
+            : yeni.first.isReport
+                ? yeni.first.title // rapor uzun olabilir, ayrıntısı bildirim panelinde
+                : '${yeni.first.title}: ${yeni.first.message}'),
+      ));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _pollNotifications() async {
+    final yeniGorev = await _loadTaskNotifications();
+    if (user == null) return;
+    await _loadNotifications();
+    if (yeniGorev) {
+      try {
+        jobs = await repo.jobs();
+      } catch (_) {}
+    }
+    if (user != null) notifyListeners();
   }
 
   /// Sunucudaki ayarları çeker; başarısız olursa yerel (varsayılan) değerler korunur.
@@ -201,24 +287,61 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  // ---- Stok ----
-  Future<void> setQty(Product p, int q) async {
-    final old = p.qty;
-    final target = max(0, q);
-    final delta = target - old;
-    if (delta == 0) return;
-    p.qty = target;
-    notifyListeners();
+  Future<String?> renameCategory(String name, String newName) async {
+    if (!isAdmin) return 'Bu işlem için yetkiniz yok.';
+    final n = newName.trim();
+    if (n.isEmpty) return 'Kategori adı boş olamaz.';
+    if (n == name) return null;
+    if (cats.any((k) => k != name && kucukHarf(k) == kucukHarf(n)))
+      return 'Bu kategori zaten var.';
     try {
-      await repo.setQuantity(
-        p.id,
-        target,
-        delta: delta,
-      ); // backend 'amount' bir hareket miktarıdır, hedef değer değil
+      await repo.renameCategory(name, n);
+      if (filter == name) filter = n;
+      await refresh(); // ürünlerdeki kategori adları da değişir
+      return null;
     } catch (e) {
-      p.qty = old;
-      _fail(e);
+      return _msg(e);
     }
+  }
+
+  Future<String?> deleteCategory(String name) async {
+    if (!isAdmin) return 'Bu işlem için yetkiniz yok.';
+    try {
+      await repo.deleteCategory(name);
+      categories.remove(name);
+      if (filter == name) filter = null;
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return _msg(e);
+    }
+  }
+
+  // ---- Stok ----
+  /// Adedi [q] yapar. Ekrandaki adet güncel değilse sunucu reddeder (409). Hata varsa mesajı döner.
+  Future<String?> setQty(Product p, int q) =>
+      _miktar(p, max(0, q) - p.qty, beklenen: p.qty);
+
+  /// Stoktan [n] adet düşer. Düşüş göreli olduğundan ekrandaki adedin güncel olması gerekmez.
+  Future<String?> decreaseQty(Product p, int n) => _miktar(p, -n);
+
+  Future<String?> _miktar(Product p, int delta, {int? beklenen}) async {
+    if (delta == 0) return null;
+    try {
+      p.qty = await repo.changeQuantity(p.id, delta, expectedQuantity: beklenen);
+      dashboard = null; // özet kartları güncel yerel listeden hesaplansın
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return _yenileVeMesaj(e);
+    }
+  }
+
+  /// Sunucu isteği reddettiyse ekrandaki veri eski olabilir: listeyi yeniler, hata mesajını döner.
+  Future<String> _yenileVeMesaj(Object e) async {
+    final m = _msg(e);
+    if (user != null && e is ApiException && e.status != null) await refresh();
+    return m;
   }
 
   /// Ürünün hasar/fire kaydını oluşturur (admin ve çalışan kullanabilir); miktarı sunucudan güncel alır.
@@ -270,19 +393,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<bool> edit(Product p) async {
-    if (!isAdmin) return false;
+  /// [seenQty]: düzenleme başlarken görülen adet. Adet değiştirilmediyse sunucuya gönderilmez.
+  Future<String?> edit(Product p, {required int seenQty}) async {
+    if (!isAdmin) return 'Bu işlem için yetkiniz yok.';
     try {
-      await repo.updateProduct(p);
+      final y = await repo.updateProduct(
+        p,
+        expectedQuantity: p.qty == seenQty ? null : seenQty,
+      );
       final i = items.indexWhere((x) => x.id == p.id);
-      if (i >= 0) items[i] = p;
+      if (i >= 0) items[i] = y;
+      dashboard = null;
       notifyListeners();
-      return true;
+      return null;
     } catch (e) {
-      if (e is! ApiException || e.status != 401)
-        await refresh(); // önce yenile, yoksa hata mesajını siler
-      _fail(e);
-      return false;
+      return _yenileVeMesaj(e);
     }
   }
 
@@ -292,7 +417,8 @@ class AppState extends ChangeNotifier {
     if (name.trim().isEmpty) return 'Ad boş olamaz.';
     final mailErr = validateEmail(u);
     if (mailErr != null) return mailErr;
-    if (p.length < 4) return 'Şifre en az 4 karakter olmalı.';
+    final sifreErr = validatePassword(p);
+    if (sifreErr != null) return sifreErr;
     if (users.any((x) => x.u.toLowerCase() == u.trim().toLowerCase()))
       return 'Bu e-posta adresi zaten kayıtlı.';
     try {
@@ -306,7 +432,8 @@ class AppState extends ChangeNotifier {
 
   Future<String?> setPassword(User t, String p) async {
     if (!isAdmin) return 'Bu işlem için yetkiniz yok.';
-    if (p.length < 4) return 'Şifre en az 4 karakter olmalı.';
+    final sifreErr = validatePassword(p);
+    if (sifreErr != null) return sifreErr;
     try {
       await repo.setPassword(t.id, p);
       return null;
@@ -328,17 +455,79 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  // ---- Bakım (admin) ----
-  Future<String?> addJob(MaintenanceJob j) async {
+  Future<String?> updateUser(User t, String name, String u, Role r) async {
+    if (!isAdmin) return 'Bu işlem için yetkiniz yok.';
+    if (name.trim().isEmpty) return 'Ad boş olamaz.';
+    final mail = u.trim();
+    final mailErr = validateEmail(mail);
+    if (mailErr != null) return mailErr;
+    final kendisi = t.id == user?.id;
+    if (kendisi && r != Role.admin) return 'Kendi yönetici yetkini kaldıramazsın.';
+    try {
+      final y = await repo.updateUser(t.id, name.trim(), mail, r);
+      if (kendisi && y.u.toLowerCase() != t.u.toLowerCase()) {
+        // Token e-posta adresine bağlıdır, adres değişince geçersiz olur.
+        await logout();
+        error = 'E-posta adresin değişti. Yeni adresinle tekrar giriş yap.';
+        notifyListeners();
+        return null;
+      }
+      if (kendisi) user = y;
+      _kullaniciGuncelle(y);
+      for (final j in jobs) {
+        if (j.assigneeId == y.id) j.assignee = y.name;
+      }
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return _msg(e);
+    }
+  }
+
+  /// Pasif çalışan giriş yapamaz, geçmiş kayıtları korunur.
+  Future<String?> setUserActive(User t, bool active) async {
+    if (!isAdmin) return 'Bu işlem için yetkiniz yok.';
+    if (t.id == user?.id) return 'Kendi hesabını pasife alamazsın.';
+    try {
+      _kullaniciGuncelle(await repo.setUserActive(t.id, active));
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return _msg(e);
+    }
+  }
+
+  void _kullaniciGuncelle(User y) {
+    final i = users.indexWhere((x) => x.id == y.id);
+    if (i >= 0) users[i] = y;
+  }
+
+  // ---- Bakım ----
+  List<User> get activeUsers => users.where((x) => x.isActive).toList();
+
+  /// Aynı adlı çalışanlar listede e-posta adresiyle ayırt edilir.
+  String userLabel(User u) =>
+      users.where((x) => x.name == u.name).length > 1 ? '${u.name} (${u.u})' : u.name;
+
+  /// Yönetici her işin, çalışan yalnızca kendisine atanmış açık işin durumunu değiştirebilir.
+  bool canChangeStatus(MaintenanceJob j) =>
+      isAdmin || (j.assigneeId == user?.id && j.status != JobStatus.done);
+
+  String? _isKontrol(MaintenanceJob j, {bool tarihKontrol = true}) {
     if (!isAdmin) return 'Bu işlem için yetkiniz yok.';
     if (j.site.trim().isEmpty || j.task.trim().isEmpty)
       return 'Yer ve yapılacak iş boş olamaz.';
     final n = DateTime.now();
-    if (j.when.isBefore(DateTime(n.year, n.month, n.day, n.hour, n.minute)))
+    if (tarihKontrol &&
+        j.when.isBefore(DateTime(n.year, n.month, n.day, n.hour, n.minute)))
       return 'Geçmiş bir tarih veya saat seçilemez.';
-    final gorevli = users.where((x) => x.name == j.assignee).toList();
-    if (gorevli.isEmpty) return 'Görevli bulunamadı.';
-    j.assigneeId = gorevli.first.id;
+    if (!activeUsers.any((x) => x.id == j.assigneeId)) return 'Görevli seç.';
+    return null;
+  }
+
+  Future<String?> addJob(MaintenanceJob j) async {
+    final hata = _isKontrol(j);
+    if (hata != null) return hata;
     try {
       jobs.add(await repo.createJob(j));
       notifyListeners();
@@ -348,8 +537,24 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// [eski] işi [yeni] bilgilerle değiştirir. Geciken işin tarihi değiştirilmeden de kaydedilebilir.
+  Future<String?> updateJob(MaintenanceJob eski, MaintenanceJob yeni) async {
+    if (eski.status == JobStatus.done) return 'Tamamlanmış iş düzenlenemez.';
+    final hata = _isKontrol(yeni, tarihKontrol: yeni.when != eski.when);
+    if (hata != null) return hata;
+    try {
+      final y = await repo.updateJob(yeni);
+      final i = jobs.indexWhere((x) => x.id == y.id);
+      if (i >= 0) jobs[i] = y;
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return _msg(e);
+    }
+  }
+
   Future<void> setJobStatus(MaintenanceJob j, JobStatus s) async {
-    if (!isAdmin) return; // çalışan değişiklik yapamaz
+    if (!canChangeStatus(j) || j.status == s) return;
     final old = j.status;
     j.status = s;
     notifyListeners();
@@ -358,7 +563,13 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       j.status = old;
       _fail(e);
+      return;
     }
+    if (s != JobStatus.done) return;
+    try {
+      jobs = await repo.jobs(); // periyodik işin sunucuda oluşan sonraki tekrarı da gelsin
+      notifyListeners();
+    } catch (_) {}
   }
 
   /// Sadece tamamlanmış bakım kayıtları silinebilir (admin).
@@ -392,20 +603,13 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- Bildirimler ----
-  Future<void> toggleNotificationRead(StockNotification n) async {
+  /// Panelde görüntülenen bildirimleri okundu yapar; rozet sayısı da güncellenir.
+  Future<void> markNotificationsRead(List<String> ids) async {
+    if (ids.isEmpty) return;
     try {
-      await repo.markNotificationRead(n.id, read: !n.isRead);
+      await repo.markNotificationsRead(ids);
       await _loadNotifications();
-      notifyListeners();
-    } catch (e) {
-      _fail(e);
-    }
-  }
-
-  Future<void> markAllNotificationsRead() async {
-    try {
-      await repo.markAllNotificationsRead();
-      await _loadNotifications();
+      await _loadTaskNotifications();
       notifyListeners();
     } catch (e) {
       _fail(e);
@@ -458,4 +662,4 @@ class AppState extends ChangeNotifier {
   }
 }
 
-final st = AppState(ApiRepository(baseUrl));
+final st = AppState(ApiRepository(baseUrl), arkaPlan: AndroidArkaPlan());
