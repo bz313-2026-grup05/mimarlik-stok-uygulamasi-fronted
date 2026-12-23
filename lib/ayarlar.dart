@@ -11,22 +11,22 @@ class SettingsPage extends StatelessWidget {
       ListenableBuilder(listenable: st, builder: (c, _) => _icerik(c));
 
   Widget _baslik(BuildContext c, String t, IconData i) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Row(
-      children: [
-        Icon(i, size: 20, color: Theme.of(c).colorScheme.primary),
-        const SizedBox(width: 8),
-        Text(
-          t,
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 16,
-            color: Theme.of(c).colorScheme.primary,
-          ),
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            Icon(i, size: 20, color: Theme.of(c).colorScheme.primary),
+            const SizedBox(width: 8),
+            Text(
+              t,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+                color: Theme.of(c).colorScheme.primary,
+              ),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 
   Widget _icerik(BuildContext c) {
     return LayoutBuilder(
@@ -41,7 +41,9 @@ class SettingsPage extends StatelessWidget {
           children: [
             Text(
               'Ayarlar',
-              style: Theme.of(c).textTheme.headlineSmall
+              style: Theme.of(c)
+                  .textTheme
+                  .headlineSmall
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 12),

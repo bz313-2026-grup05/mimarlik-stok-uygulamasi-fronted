@@ -129,23 +129,25 @@ class ErrorBar extends StatelessWidget {
   const ErrorBar({super.key});
   @override
   Widget build(BuildContext c) => Container(
-    margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-    padding: const EdgeInsets.only(left: 14),
-    decoration: BoxDecoration(
-      color: Colors.redAccent.withValues(alpha: .14),
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Row(
-      children: [
-        const Icon(Icons.error_outline, color: Colors.redAccent, size: 20),
-        const SizedBox(width: 8),
-        Expanded(child: Text(st.error!, style: const TextStyle(fontSize: 13))),
-        TextButton(onPressed: () => st.refresh(), child: const Text('Yenile')),
-        IconButton(
-          icon: const Icon(Icons.close, size: 18),
-          onPressed: st.clearError,
+        margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+        padding: const EdgeInsets.only(left: 14),
+        decoration: BoxDecoration(
+          color: Colors.redAccent.withValues(alpha: .14),
+          borderRadius: BorderRadius.circular(14),
         ),
-      ],
-    ),
-  );
+        child: Row(
+          children: [
+            const Icon(Icons.error_outline, color: Colors.redAccent, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text(st.error!, style: const TextStyle(fontSize: 13))),
+            TextButton(
+                onPressed: () => st.refresh(), child: const Text('Yenile')),
+            IconButton(
+              icon: const Icon(Icons.close, size: 18),
+              onPressed: st.clearError,
+            ),
+          ],
+        ),
+      );
 }

@@ -27,15 +27,18 @@ abstract class Repository {
   Future<List<Product>> products();
   Future<Product> createProduct(Product p);
   Future<void> updateProduct(Product p);
+
   /// [quantity]: yeni hedef miktar (yerel durum için). [delta]: sunucuya gönderilecek hareket miktarı (+/-).
   Future<void> setQuantity(String id, int quantity, {required int delta});
   Future<void> deleteProduct(String id);
   Future<List<StockMovement>> movements(String productId);
-  Future<void> reportDamage(String productId, num quantity, String? description);
+  Future<void> reportDamage(
+      String productId, num quantity, String? description);
 
   // Çalışanlar
   Future<List<User>> users();
-  Future<User> createUser(String name, String email, String password, Role role);
+  Future<User> createUser(
+      String name, String email, String password, Role role);
   Future<void> setPassword(String id, String password);
   Future<void> deleteUser(String id);
 

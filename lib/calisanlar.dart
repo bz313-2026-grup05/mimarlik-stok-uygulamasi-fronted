@@ -242,7 +242,9 @@ class StaffPage extends StatelessWidget {
                 children: [
                   Text(
                     'Çalışanlar',
-                    style: Theme.of(c).textTheme.headlineSmall
+                    style: Theme.of(c)
+                        .textTheme
+                        .headlineSmall
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 4),

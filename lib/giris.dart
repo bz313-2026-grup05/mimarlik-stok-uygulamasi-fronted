@@ -83,9 +83,9 @@ class _LoginState extends State<Login> {
                       Text(
                         'MAK PEYZAJ',
                         style: Theme.of(c).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: cs.primary,
-                        ),
+                              fontWeight: FontWeight.w700,
+                              color: cs.primary,
+                            ),
                       ),
                       const SizedBox(height: 4),
                       const Text('E-posta adresinle giriş yap.'),

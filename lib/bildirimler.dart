@@ -16,8 +16,8 @@ class Alerts extends StatelessWidget {
 
   @override
   Widget build(BuildContext ctx) => SafeArea(
-    child: ListenableBuilder(listenable: st, builder: (c, _) => _icerik(c)),
-  );
+        child: ListenableBuilder(listenable: st, builder: (c, _) => _icerik(c)),
+      );
 
   Widget _icerik(BuildContext c) {
     final l = st.notifications;

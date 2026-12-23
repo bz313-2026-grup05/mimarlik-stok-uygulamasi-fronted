@@ -29,27 +29,27 @@ class _BakimPageState extends State<BakimPage> {
 
   /// Periyot/ürün gibi ikincil bilgiler için küçük etiket.
   Widget _etiket(BuildContext c, IconData i, String metin) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(
-      color: Theme.of(c).dividerColor.withValues(alpha: .15),
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(i, size: 12),
-        const SizedBox(width: 4),
-        Text(metin, style: const TextStyle(fontSize: 11)),
-      ],
-    ),
-  );
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: Theme.of(c).dividerColor.withValues(alpha: .15),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(i, size: 12),
+            const SizedBox(width: 4),
+            Text(metin, style: const TextStyle(fontSize: 11)),
+          ],
+        ),
+      );
 
   (String, Color) durum(JobStatus s, Color p) => switch (s) {
-    JobStatus.planned => ('Planlı', const Color(0xFF2F6F8F)),
-    JobStatus.waiting => ('Bekliyor', const Color(0xFFB8860B)),
-    JobStatus.inProgress => ('Devam ediyor', p),
-    JobStatus.done => ('Tamamlandı', const Color(0xFF5E6E65)),
-  };
+        JobStatus.planned => ('Planlı', const Color(0xFF2F6F8F)),
+        JobStatus.waiting => ('Bekliyor', const Color(0xFFB8860B)),
+        JobStatus.inProgress => ('Devam ediyor', p),
+        JobStatus.done => ('Tamamlandı', const Color(0xFF5E6E65)),
+      };
 
   DateTime get _yarin {
     final n = DateTime.now();
@@ -336,24 +336,24 @@ class _BakimPageState extends State<BakimPage> {
             final cols = k.maxWidth >= 800 ? 2 : 1;
             final cw = (k.maxWidth - 40 - (cols - 1) * 12) / cols;
             Widget ozet(String t, int v) => Expanded(
-              child: box(
-                c,
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(t, style: const TextStyle(fontSize: 12)),
-                    Text(
-                      '$v',
-                      style: const TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  child: box(
+                    c,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(t, style: const TextStyle(fontSize: 12)),
+                        Text(
+                          '$v',
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Text('iş planlı', style: TextStyle(fontSize: 11)),
+                      ],
                     ),
-                    const Text('iş planlı', style: TextStyle(fontSize: 11)),
-                  ],
-                ),
-              ),
-            );
+                  ),
+                );
             return RefreshIndicator(
               onRefresh: st.refresh,
               child: ListView(
@@ -363,9 +363,9 @@ class _BakimPageState extends State<BakimPage> {
                   Text(
                     'Bakım',
                     style: Theme.of(c).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: cs.primary,
-                    ),
+                          fontWeight: FontWeight.w700,
+                          color: cs.primary,
+                        ),
                   ),
                   const Text('Planlı bakım işleri'),
                   if (!st.isAdmin)
@@ -601,8 +601,8 @@ Future<TimeOfDay?> zamanSec(BuildContext c, DateTime day, TimeOfDay initial) {
   int? m = h == null
       ? null
       : (dkGecerli(h, (initial.minute ~/ 5) * 5)
-            ? (initial.minute ~/ 5) * 5
-            : ilkDk(h));
+          ? (initial.minute ~/ 5) * 5
+          : ilkDk(h));
 
   return showDialog<TimeOfDay>(
     context: c,
@@ -626,9 +626,10 @@ Future<TimeOfDay?> zamanSec(BuildContext c, DateTime day, TimeOfDay initial) {
                       selected: h == i,
                       onSelected: saatGecerli(i)
                           ? (_) => set(() {
-                              h = i;
-                              if (m == null || !dkGecerli(i, m!)) m = ilkDk(i);
-                            })
+                                h = i;
+                                if (m == null || !dkGecerli(i, m!))
+                                  m = ilkDk(i);
+                              })
                           : null, // geçmiş saat: tıklanamaz
                     ),
                 ],
