@@ -1,5 +1,8 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'data/repository.dart';
 import 'state.dart';
 import 'tema.dart';
 
@@ -182,6 +185,16 @@ class SettingsPage extends StatelessWidget {
                       ],
                     ),
                   ),
+                if (st.isAdmin)
+                  kart(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _baslik(c, 'Veritabanı yedeği', Icons.backup_outlined),
+                        const YedekAl(),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ],
@@ -189,4 +202,65 @@ class SettingsPage extends StatelessWidget {
       },
     );
   }
+}
+
+/// Tüm veritabanını indirir ve kullanıcının seçtiği yere kaydeder.
+class YedekAl extends StatefulWidget {
+  const YedekAl({super.key});
+  @override
+  State<YedekAl> createState() => _YedekAlState();
+}
+
+class _YedekAlState extends State<YedekAl> {
+  bool _suruyor = false;
+
+  Future<void> _al() async {
+    setState(() => _suruyor = true);
+    String? mesaj;
+    try {
+      final veri = await st.repo.backup();
+      String iki(int n) => '$n'.padLeft(2, '0');
+      final t = DateTime.now();
+      final yer = await FilePicker.saveFile(
+        dialogTitle: 'Yedeği kaydet',
+        fileName:
+            'makpeyzaj-yedek-${t.year}${iki(t.month)}${iki(t.day)}-${iki(t.hour)}${iki(t.minute)}.sql',
+        bytes: veri,
+      );
+      // Web'de konum bilinmez (null döner), tarayıcı dosyayı kendisi indirir.
+      mesaj = yer != null || kIsWeb
+          ? 'Yedek kaydedildi.'
+          : 'Yedek kaydedilmedi.';
+    } on ApiException catch (e) {
+      mesaj = e.message;
+    } catch (_) {
+      mesaj = 'Yedek dosyası kaydedilemedi.';
+    }
+    if (!mounted) return;
+    setState(() => _suruyor = false);
+    snack(context, mesaj);
+  }
+
+  @override
+  Widget build(BuildContext c) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text(
+        'Tüm kayıtları başka bir sunucuya taşınabilecek tek dosyada indirir. '
+        'Dosya çalışan bilgilerini de içerir, güvenli bir yerde saklayın.',
+      ),
+      const SizedBox(height: 12),
+      FilledButton.tonalIcon(
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        icon: _suruyor
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.download),
+        label: Text(_suruyor ? 'Hazırlanıyor…' : 'Yedek al'),
+        onPressed: _suruyor ? null : _al,
+      ),
+    ],
+  );
 }

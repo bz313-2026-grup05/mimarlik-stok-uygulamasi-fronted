@@ -14,9 +14,9 @@ class StockPage extends StatefulWidget {
 class _StockPageState extends State<StockPage> {
   String ara = '';
 
-  // ---- Kategori ekleme (admin) ----
-  Future<void> kategoriDialog(BuildContext c) async {
-    final ad = TextEditingController();
+  // ---- Kategori ekleme / yeniden adlandırma (admin). [eski] null ise yeni kategori. ----
+  Future<void> kategoriDialog(BuildContext c, [String? eski]) async {
+    final ad = TextEditingController(text: eski);
     var busy = false;
     String? err;
     final ok = await showDialog<bool>(
@@ -29,7 +29,9 @@ class _StockPageState extends State<StockPage> {
               busy = true;
               err = null;
             });
-            final e = await st.addCategory(ad.text);
+            final e = eski == null
+                ? await st.addCategory(ad.text)
+                : await st.renameCategory(eski, ad.text);
             if (!d.mounted) return;
             if (e == null) {
               Navigator.pop(d, true);
@@ -42,7 +44,8 @@ class _StockPageState extends State<StockPage> {
           }
 
           return AlertDialog(
-            title: const Text('Kategori ekle'),
+            title: Text(
+                eski == null ? 'Kategori ekle' : 'Kategoriyi yeniden adlandır'),
             content: TextField(
               controller: ad,
               autofocus: true,
@@ -61,7 +64,7 @@ class _StockPageState extends State<StockPage> {
               ),
               FilledButton(
                 onPressed: busy ? null : kaydet,
-                child: const Text('Ekle'),
+                child: Text(eski == null ? 'Ekle' : 'Kaydet'),
               ),
             ],
           );
@@ -69,12 +72,45 @@ class _StockPageState extends State<StockPage> {
       ),
     );
     if (ok == true && c.mounted)
-      snack(c, '${ad.text.trim()} kategorisi eklendi.');
+      snack(
+          c,
+          eski == null
+              ? '${ad.text.trim()} kategorisi eklendi.'
+              : 'Kategori adı güncellendi.');
   }
 
+  Future<void> kategoriSil(BuildContext c, String ad) async {
+    final ok = await showDialog<bool>(
+      context: c,
+      builder: (d) => AlertDialog(
+        title: const Text('Kategoriyi sil'),
+        content: Text('$ad kategorisi silinsin mi?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final e = await st.deleteCategory(ad);
+    if (c.mounted) snack(c, e ?? '$ad kategorisi silindi.');
+  }
+
+  /// Listenin yenilenmesi sonrası ürünün güncel hali.
+  Product _guncel(Product p) =>
+      st.items.where((x) => x.id == p.id).firstOrNull ?? p;
+
   // ---- Ürün adedini doğrudan düzenleme ----
-  Future<void> adetDialog(BuildContext c, Product p) async {
+  Future<void> adetDialog(BuildContext c, Product ilk) async {
+    var p = ilk;
     final adet = TextEditingController(text: '${p.qty}');
+    var azalt = false; // false: yeni adet girilir, true: düşülecek adet girilir
     var busy = false;
     String? err;
 
@@ -88,24 +124,36 @@ class _StockPageState extends State<StockPage> {
               set(() => err = '0 veya daha büyük bir sayı gir.');
               return;
             }
+            if (azalt && q == 0) {
+              set(() => err = 'Azaltılacak adedi gir.');
+              return;
+            }
+            if (azalt && q > p.qty) {
+              set(() => err = 'Stokta yalnızca ${p.qty} adet var.');
+              return;
+            }
             set(() {
               busy = true;
               err = null;
             });
-            await st.setQty(p, q);
+            final e =
+                azalt ? await st.decreaseQty(p, q) : await st.setQty(p, q);
             if (!d.mounted) return;
-            if (st.error != null) {
+            if (e != null) {
               set(() {
                 busy = false;
-                err = st.error;
+                err = e;
+                p = _guncel(p);
               });
               return;
             }
             Navigator.pop(d, true);
           }
 
+          final dusulecek = int.tryParse(adet.text) ?? 0;
           return AlertDialog(
             title: const Text('Adedi güncelle'),
+            scrollable: true,
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,16 +164,39 @@ class _StockPageState extends State<StockPage> {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 12),
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Yeni adet')),
+                    ButtonSegment(value: true, label: Text('Azalt')),
+                  ],
+                  selected: {azalt},
+                  onSelectionChanged: busy
+                      ? null
+                      : (s) => set(() {
+                          azalt = s.first;
+                          err = null;
+                          adet.text = azalt ? '' : '${p.qty}';
+                        }),
+                ),
+                const SizedBox(height: 16),
                 TextField(
                   controller: adet,
                   autofocus: true,
+                  onChanged: (_) => set(() => err = null),
                   keyboardType: TextInputType.number,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
                     LengthLimitingTextInputFormatter(7),
                   ],
                   decoration: InputDecoration(
-                    labelText: 'Yeni adet',
+                    labelText: azalt ? 'Azaltılacak adet' : 'Yeni adet',
+                    errorMaxLines: 4,
+                    helperText: !azalt
+                        ? 'Mevcut: ${p.qty}'
+                        : dusulecek > 0 && dusulecek <= p.qty
+                            ? 'Kalan: ${p.qty - dusulecek}'
+                            : 'Mevcut: ${p.qty}',
                     errorText: err,
                   ),
                   onSubmitted: (_) => kaydet(),
@@ -152,7 +223,8 @@ class _StockPageState extends State<StockPage> {
   }
 
   // ---- Ürün ekleme / düzenleme (admin). p null ise yeni ürün. ----
-  Future<void> urunDialog(BuildContext c, [Product? p]) async {
+  Future<void> urunDialog(BuildContext c, [Product? ilkHali]) async {
+    var p = ilkHali;
     if (st.cats.isEmpty) {
       snack(c, 'Önce bir kategori ekle.');
       return;
@@ -184,15 +256,27 @@ class _StockPageState extends State<StockPage> {
               err = null;
             });
             final yeni = Product(p?.id ?? '', ad.text.trim(), cat!, q, m);
-            final oldu = p == null ? await st.add(yeni) : await st.edit(yeni);
+            final eski = p;
+            final String? e;
+            if (eski == null) {
+              e = await st.add(yeni) ? null : (st.error ?? 'Kaydedilemedi.');
+            } else {
+              e = await st.edit(yeni, seenQty: eski.qty);
+            }
             if (!d.mounted) return;
-            if (oldu) {
+            if (e == null) {
               Navigator.pop(d, true);
               return;
             }
             set(() {
               busy = false;
-              err = st.error ?? 'Kaydedilemedi.';
+              err = e;
+              if (eski != null) {
+                // Adede dokunulmadıysa alan da güncel adedi göstersin; yoksa eski adet geri yazılırdı.
+                final yeniHali = _guncel(eski);
+                if (q == eski.qty) adet.text = '${yeniHali.qty}';
+                p = yeniHali;
+              }
             });
           }
 
@@ -481,6 +565,17 @@ class _StockPageState extends State<StockPage> {
             icon: const Icon(Icons.add),
             onPressed: () => kategoriDialog(c),
           ),
+          if (secili != null)
+            PopupMenuButton<String>(
+              tooltip: 'Kategori işlemleri',
+              onSelected: (v) => v == 'a'
+                  ? kategoriDialog(c, secili)
+                  : kategoriSil(c, secili),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'a', child: Text('Yeniden adlandır')),
+                PopupMenuItem(value: 's', child: Text('Kategoriyi sil')),
+              ],
+            ),
         ],
       ],
     );

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models.dart';
@@ -16,9 +17,22 @@ class ApiRepository implements Repository {
   ApiRepository(this.baseUrl, {http.Client? client}) : _client = client ?? http.Client();
 
   static const _sure = Duration(seconds: 15);
+  static const _yedekSuresi = Duration(minutes: 3);
 
   /// Tüm istekler buradan geçer: token ekler, JSON çözer, hataları ApiException'a çevirir.
   Future<dynamic> _send(String method, String path, [Map<String, dynamic>? body]) async {
+    final r = await _gonder(method, path, body: body);
+    if (r.bodyBytes.isEmpty) return null;
+    try {
+      return jsonDecode(utf8.decode(r.bodyBytes)); // Türkçe karakterler için utf8
+    } on FormatException {
+      throw ApiException('Sunucudan beklenmeyen bir yanıt geldi.', r.statusCode);
+    }
+  }
+
+  /// Başarılı yanıtı ham olarak döner, hataları ApiException'a çevirir.
+  Future<http.Response> _gonder(String method, String path,
+      {Map<String, dynamic>? body, Duration sure = _sure}) async {
     final req = http.Request(method, Uri.parse('$baseUrl$path'));
     req.headers['Accept'] = 'application/json';
     if (_token != null) req.headers['Authorization'] = 'Bearer $_token';
@@ -29,25 +43,28 @@ class ApiRepository implements Repository {
 
     final http.Response r;
     try {
-      r = await _client.send(req).then(http.Response.fromStream).timeout(_sure);
+      r = await _client.send(req).then(http.Response.fromStream).timeout(sure);
     } on TimeoutException {
       throw const ApiException('Sunucu zamanında yanıt vermedi. Tekrar dene.');
     } catch (_) {
       throw const ApiException('Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.');
     }
 
-    final ok = r.statusCode >= 200 && r.statusCode < 300;
+    if (r.statusCode >= 200 && r.statusCode < 300) return r;
     dynamic data;
     if (r.bodyBytes.isNotEmpty) {
       try {
-        data = jsonDecode(utf8.decode(r.bodyBytes)); // Türkçe karakterler için utf8
+        data = jsonDecode(utf8.decode(r.bodyBytes));
       } on FormatException {
-        if (ok) throw ApiException('Sunucudan beklenmeyen bir yanıt geldi.', r.statusCode);
+        // JSON olmayan hata gövdesi: durum koduna göre varsayılan mesaj gösterilir.
       }
     }
-    if (ok) return data;
 
-    final m = data is Map ? data['message'] : null;
+    // Alan bazlı doğrulama hataları genel "doğrulama başarısız" mesajından daha açıklayıcıdır.
+    final alanlar = data is Map ? data['validationErrors'] : null;
+    final m = alanlar is Map && alanlar.isNotEmpty
+        ? alanlar.values.join('\n')
+        : (data is Map ? data['message'] : null);
     throw ApiException(m is String && m.isNotEmpty ? m : _varsayilanMesaj(r.statusCode), r.statusCode);
   }
 
@@ -70,6 +87,7 @@ class ApiRepository implements Repository {
   /// Kategori adı -> backend id eşlemesi. categories()/createCategory() çağrıldıkça doldurulur;
   /// ürün ekleme/düzenleme sırasında categoryId göndermek için kullanılır.
   final Map<String, int> _catIds = {};
+  final Map<String, String?> _catAciklama = {}; // ad değişirken açıklama silinmesin
 
   Future<int> _categoryId(String name) async {
     if (!_catIds.containsKey(name)) await categories(); // önbelleği tazele
@@ -77,6 +95,10 @@ class ApiRepository implements Repository {
     if (id == null) throw ApiException('Kategori bulunamadı: $name');
     return id;
   }
+
+  @override
+  Future<Uint8List> backup() async =>
+      (await _gonder('GET', '/backup', sure: _yedekSuresi)).bodyBytes;
 
   // ---- Oturum ----
   @override
@@ -104,18 +126,25 @@ class ApiRepository implements Repository {
 
   @override
   Future<User?> restoreSession() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString(_tokenKey);
-    if (saved == null) return null;
-    _token = saved;
+    if (!await loadRememberedToken()) return null;
     try {
       final d = await _send('GET', '/settings/account') as Map<String, dynamic>;
       return User.fromJson(d);
-    } catch (_) {
+    } on ApiException catch (e) {
       _token = null;
+      if (e.status != 401) rethrow; // bağlantı/sunucu sorunu: token hâlâ geçerli olabilir
+      final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_tokenKey);
       return null;
     }
+  }
+
+  /// Kaydedilmiş token'ı sunucuya sormadan yükler (arka plan görevi de kullanır). Token yoksa false.
+  Future<bool> loadRememberedToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload(); // arka plan ayrı bir isolate'tir, önbelleği eski olabilir
+    _token = prefs.getString(_tokenKey);
+    return _token != null;
   }
 
   // ---- Kategoriler ----
@@ -123,12 +152,14 @@ class ApiRepository implements Repository {
   Future<List<String>> categories() async {
     final d = await _send('GET', '/categories') as List;
     _catIds.clear();
+    _catAciklama.clear();
     final names = <String>[];
     for (final e in d) {
       final m = e as Map<String, dynamic>;
       final name = '${m['name']}';
       final id = m['id'];
       if (id is num) _catIds[name] = id.toInt();
+      _catAciklama[name] = m['description'] as String?;
       names.add(name);
     }
     return names;
@@ -143,6 +174,13 @@ class ApiRepository implements Repository {
     return created;
   }
 
+  @override
+  Future<void> renameCategory(String name, String newName) async =>
+      _send('PUT', '/categories/${await _categoryId(name)}', {'name': newName, 'description': _catAciklama[name]});
+
+  @override
+  Future<void> deleteCategory(String name) async => _send('DELETE', '/categories/${await _categoryId(name)}');
+
   // ---- Ürünler (stoklar) ----
   @override
   Future<List<Product>> products() => _liste('/stocks', Product.fromJson);
@@ -155,16 +193,24 @@ class ApiRepository implements Repository {
   }
 
   @override
-  Future<void> updateProduct(Product p) async {
-    final categoryId = await _categoryId(p.cat);
-    final body = {'name': p.name, 'categoryId': categoryId, 'quantity': p.qty, 'minStockLevel': p.min};
-    await _send('PUT', '/stocks/${_id(p.id)}', body);
+  Future<Product> updateProduct(Product p, {int? expectedQuantity}) async {
+    final body = {
+      'name': p.name,
+      'categoryId': await _categoryId(p.cat),
+      'minStockLevel': p.min,
+      if (expectedQuantity != null) ...{'quantity': p.qty, 'expectedQuantity': expectedQuantity},
+    };
+    return Product.fromJson(await _send('PUT', '/stocks/${_id(p.id)}', body) as Map<String, dynamic>);
   }
 
-  /// [quantity] yerel hedef miktar için bilgi amaçlıdır; sunucuya yalnızca [delta] (hareket miktarı) gönderilir.
   @override
-  Future<void> setQuantity(String id, int quantity, {required int delta}) =>
-      _send('PATCH', '/stocks/${_id(id)}/quantity', {'amount': delta});
+  Future<int> changeQuantity(String id, int delta, {int? expectedQuantity}) async {
+    final d = await _send('PATCH', '/stocks/${_id(id)}/quantity', {
+      'amount': delta,
+      if (expectedQuantity != null) 'expectedQuantity': expectedQuantity,
+    }) as Map<String, dynamic>;
+    return (d['quantity'] as num).toInt();
+  }
 
   @override
   Future<void> deleteProduct(String id) => _send('DELETE', '/stocks/${_id(id)}');
@@ -188,6 +234,14 @@ class ApiRepository implements Repository {
       await _send('POST', '/users', {'fullName': name, 'email': email, 'password': password, 'role': role.api}) as Map<String, dynamic>);
 
   @override
+  Future<User> updateUser(String id, String name, String email, Role role) async => User.fromJson(
+      await _send('PUT', '/users/${_id(id)}', {'fullName': name, 'email': email, 'role': role.api}) as Map<String, dynamic>);
+
+  @override
+  Future<User> setUserActive(String id, bool active) async =>
+      User.fromJson(await _send('PATCH', '/users/${_id(id)}/active?active=$active') as Map<String, dynamic>);
+
+  @override
   Future<void> setPassword(String id, String password) => _send('PUT', '/users/${_id(id)}/password', {'password': password});
 
   @override
@@ -200,6 +254,10 @@ class ApiRepository implements Repository {
   @override
   Future<MaintenanceJob> createJob(MaintenanceJob j) async =>
       MaintenanceJob.fromJson(await _send('POST', '/projects', j.toJson()) as Map<String, dynamic>);
+
+  @override
+  Future<MaintenanceJob> updateJob(MaintenanceJob j) async =>
+      MaintenanceJob.fromJson(await _send('PUT', '/projects/${_id(j.id)}', j.toJson()) as Map<String, dynamic>);
 
   /// Durum, gövdede değil sorgu parametresinde gönderilir (backend sözleşmesi).
   @override
@@ -236,8 +294,8 @@ class ApiRepository implements Repository {
 
   // ---- Bildirimler ----
   @override
-  Future<List<StockNotification>> notifications({bool? unreadOnly}) =>
-      _liste(unreadOnly == null ? '/stock-notifications' : '/stock-notifications?unreadOnly=$unreadOnly', StockNotification.fromJson);
+  Future<List<StockNotification>> notifications({int limit = 5}) =>
+      _liste('/stock-notifications?limit=$limit', StockNotification.fromJson);
 
   @override
   Future<int> unreadNotificationCount() async {
@@ -247,11 +305,12 @@ class ApiRepository implements Repository {
   }
 
   @override
-  Future<void> markNotificationRead(String id, {required bool read}) =>
-      _send('PATCH', '/stock-notifications/${_id(id)}/${read ? 'read' : 'unread'}');
+  Future<List<TaskNotification>> taskNotifications({int limit = 5}) =>
+      _liste('/notifications?limit=$limit', TaskNotification.fromJson);
 
   @override
-  Future<void> markAllNotificationsRead() => _send('PATCH', '/stock-notifications/read-all');
+  Future<void> markNotificationsRead(List<String> ids) =>
+      _send('PATCH', '/notifications/read?ids=${ids.map(_id).join(',')}');
 
   // ---- Gösterge paneli ----
   @override
