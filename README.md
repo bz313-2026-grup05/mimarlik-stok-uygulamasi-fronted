@@ -35,7 +35,7 @@ Aynı adımlar GitHub Actions'ta (`.github/workflows/ci.yml`) her PR'da çalış
    keyAlias=makpeyzaj
    keyPassword=...
    ```
-3. Derle. Release sürümü şifresiz `http` bağlantısına izin vermez, adres `https` olmalı:
+3. Derle. Adres mutlaka `https` olmalı; uygulama `http` adresini engellemez, şifreler ağda açık gider:
    ```
    flutter build appbundle --dart-define=API_URL=https://sunucu-adresi/api
    ```
