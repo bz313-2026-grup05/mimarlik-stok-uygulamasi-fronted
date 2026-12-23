@@ -1,9 +1,38 @@
 import 'package:flutter/material.dart';
 
+import 'models.dart';
 import 'state.dart';
 
+/// Bildirim panelini açar; panel kapanınca gösterilen bildirimler okundu sayılır.
+Future<void> bildirimleriAc(BuildContext c) async {
+  final liste = st.panelNotifications;
+  await showModalBottomSheet(
+    context: c,
+    builder: (_) => Alerts(liste),
+  );
+  await st.markNotificationsRead([
+    for (final n in liste)
+      if (!n.isRead) n.id,
+  ]);
+}
+
 class Alerts extends StatelessWidget {
-  const Alerts({super.key});
+  final List<AppNotification> liste;
+  const Alerts(this.liste, {super.key});
+
+  bool _rapor(AppNotification n) => n is TaskNotification && n.isReport;
+
+  Widget _ikon(BuildContext c, AppNotification n) {
+    if (n is! StockNotification) {
+      return Icon(
+        _rapor(n) ? Icons.summarize_outlined : Icons.assignment_ind_outlined,
+        color: Theme.of(c).colorScheme.primary,
+      );
+    }
+    return n.resolved
+        ? const Icon(Icons.check_circle_outline, color: Colors.green)
+        : const Icon(Icons.warning_amber_rounded, color: Colors.redAccent);
+  }
 
   String _zaman(DateTime d) {
     final fark = DateTime.now().difference(d);
@@ -15,45 +44,21 @@ class Alerts extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext ctx) => SafeArea(
-    child: ListenableBuilder(listenable: st, builder: (c, _) => _icerik(c)),
-  );
-
-  Widget _icerik(BuildContext c) {
-    final l = st.notifications;
-    return ListView(
+  Widget build(BuildContext c) => SafeArea(
+    child: ListView(
       padding: const EdgeInsets.all(20),
       shrinkWrap: true,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Bildirimler',
-                style: Theme.of(c).textTheme.titleLarge,
-              ),
-            ),
-            if (l.any((n) => !n.isRead))
-              TextButton(
-                onPressed: st.markAllNotificationsRead,
-                child: const Text('Tümünü okundu yap'),
-              ),
-          ],
-        ),
+        Text('Bildirimler', style: Theme.of(c).textTheme.titleLarge),
         const SizedBox(height: 4),
-        if (l.isEmpty)
+        if (liste.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 16),
             child: Text('Henüz bildirim yok.'),
           ),
-        for (final n in l)
+        for (final n in liste)
           ListTile(
-            leading: Icon(
-              n.resolved
-                  ? Icons.check_circle_outline
-                  : Icons.warning_amber_rounded,
-              color: n.resolved ? Colors.green : Colors.redAccent,
-            ),
+            leading: _ikon(c, n),
             title: Text(
               n.title,
               style: TextStyle(
@@ -61,24 +66,18 @@ class Alerts extends StatelessWidget {
               ),
             ),
             subtitle: Text('${n.message}\n${_zaman(n.createdAt)}'),
-            isThreeLine: true,
-            trailing: IconButton(
-              tooltip: n.isRead ? 'Okunmadı yap' : 'Okundu yap',
-              icon: Icon(
-                n.isRead
-                    ? Icons.mark_email_unread_outlined
-                    : Icons.mark_email_read_outlined,
-                size: 20,
-              ),
-              onPressed: () => st.toggleNotificationRead(n),
-            ),
             onTap: () {
-              if (!n.isRead) st.toggleNotificationRead(n);
               Navigator.pop(c);
-              if (n.categoryName != null) st.go('stock', cat: n.categoryName);
+              if (_rapor(n)) {
+                st.go('stock');
+              } else if (n is! StockNotification) {
+                st.go('maintenance');
+              } else if (n.categoryName != null) {
+                st.go('stock', cat: n.categoryName);
+              }
             },
           ),
       ],
-    );
-  }
+    ),
+  );
 }

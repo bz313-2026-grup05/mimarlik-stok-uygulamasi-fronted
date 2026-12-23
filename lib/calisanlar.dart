@@ -8,17 +8,19 @@ import 'validators.dart';
 class StaffPage extends StatelessWidget {
   const StaffPage({super.key});
 
-  Future<void> addDialog(BuildContext c) async {
-    final n = TextEditingController(),
-        u = TextEditingController(),
+  /// Çalışan ekler veya düzenler. [t] null ise yeni çalışan; şifre yalnızca eklemede sorulur.
+  Future<void> addDialog(BuildContext c, [User? t]) async {
+    final n = TextEditingController(text: t?.name),
+        u = TextEditingController(text: t?.u),
         p = TextEditingController();
-    var role = Role.worker, hide = true;
+    var role = t?.role ?? Role.worker, hide = true, busy = false;
+    final kendisi = t != null && t.id == st.user?.id;
     String? err;
     await showDialog(
       context: c,
       builder: (d) => StatefulBuilder(
         builder: (d, set) => AlertDialog(
-          title: const Text('Çalışan ekle'),
+          title: Text(t == null ? 'Çalışan ekle' : 'Çalışanı düzenle'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -32,25 +34,32 @@ class StaffPage extends StatelessWidget {
                 TextField(
                   controller: u,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'E-posta',
                     hintText: 'ad@firma.com',
+                    helperText: kendisi
+                        ? 'Değiştirirsen yeniden giriş yapman gerekir.'
+                        : null,
+                    helperMaxLines: 2,
                   ),
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: p,
-                  obscureText: hide,
-                  decoration: InputDecoration(
-                    labelText: 'Şifre',
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        hide ? Icons.visibility_off : Icons.visibility,
+                if (t == null) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: p,
+                    obscureText: hide,
+                    decoration: InputDecoration(
+                      labelText: 'Şifre',
+                      helperText: 'En az 8 karakter ve bir rakam',
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          hide ? Icons.visibility_off : Icons.visibility,
+                        ),
+                        onPressed: () => set(() => hide = !hide),
                       ),
-                      onPressed: () => set(() => hide = !hide),
                     ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 12),
                 SegmentedButton<Role>(
                   segments: const [
@@ -58,7 +67,9 @@ class StaffPage extends StatelessWidget {
                     ButtonSegment(value: Role.admin, label: Text('Admin')),
                   ],
                   selected: {role},
-                  onSelectionChanged: (v) => set(() => role = v.first),
+                  onSelectionChanged: kendisi
+                      ? null // kendi yönetici yetkisini kaldıramaz
+                      : (v) => set(() => role = v.first),
                 ),
                 if (err != null)
                   Padding(
@@ -77,17 +88,30 @@ class StaffPage extends StatelessWidget {
               child: const Text('Vazgeç'),
             ),
             FilledButton(
-              onPressed: () async {
-                final e = await st.addUser(n.text, u.text, p.text, role);
-                if (!d.mounted) return;
-                if (e != null) {
-                  set(() => err = e);
-                  return;
-                }
-                Navigator.pop(d);
-                if (c.mounted) snack(c, '${n.text.trim()} eklendi.');
-              },
-              child: const Text('Ekle'),
+              onPressed: busy
+                  ? null
+                  : () async {
+                      set(() => busy = true);
+                      final e = t == null
+                          ? await st.addUser(n.text, u.text, p.text, role)
+                          : await st.updateUser(t, n.text, u.text, role);
+                      if (!d.mounted) return;
+                      if (e != null) {
+                        set(() {
+                          busy = false;
+                          err = e;
+                        });
+                        return;
+                      }
+                      Navigator.pop(d);
+                      if (c.mounted)
+                        snack(
+                            c,
+                            t == null
+                                ? '${n.text.trim()} eklendi.'
+                                : '${n.text.trim()} güncellendi.');
+                    },
+              child: Text(t == null ? 'Ekle' : 'Kaydet'),
             ),
           ],
         ),
@@ -124,7 +148,7 @@ class StaffPage extends StatelessWidget {
                     decoration: InputDecoration(
                       labelText: 'Yeni şifre',
                       helperText:
-                          'En az 8 karakter, büyük harf, küçük harf ve rakam',
+                          'En az 8 karakter ve bir rakam',
                       helperMaxLines: 2,
                       suffixIcon: IconButton(
                         icon: Icon(
@@ -195,6 +219,40 @@ class StaffPage extends StatelessWidget {
     );
 
     if (ok == true && c.mounted) snack(c, 'Şifre güncellendi.');
+  }
+
+  Future<void> aktiflikDialog(BuildContext c, User t) async {
+    if (t.isActive) {
+      final ok = await showDialog<bool>(
+        context: c,
+        builder: (d) => AlertDialog(
+          title: const Text('Pasife al'),
+          content: Text(
+            '${t.name} giriş yapamaz ve yeni iş atanamaz. Geçmiş kayıtları korunur, '
+            'istediğinde yeniden etkinleştirebilirsin.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('Pasife al'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    final e = await st.setUserActive(t, !t.isActive);
+    if (c.mounted)
+      snack(
+          c,
+          e ??
+              (t.isActive
+                  ? '${t.name} pasife alındı.'
+                  : '${t.name} yeniden etkinleştirildi.'));
   }
 
   Future<void> delDialog(BuildContext c, User t) async {
@@ -285,21 +343,40 @@ class StaffPage extends StatelessWidget {
                                         ),
                                       ),
                                       Text(
-                                        '${t.u} • ${t.role == Role.admin ? 'Admin' : 'Çalışan'}',
-                                        style: const TextStyle(fontSize: 12),
+                                        '${t.u} • ${t.role == Role.admin ? 'Admin' : 'Çalışan'}${t.isActive ? '' : ' • Pasif'}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: t.isActive
+                                              ? null
+                                              : Theme.of(c).colorScheme.error,
+                                        ),
                                       ),
                                     ],
                                   ),
                                 ),
                                 PopupMenuButton<String>(
-                                  onSelected: (v) => v == 'p'
-                                      ? passDialog(c, t)
-                                      : delDialog(c, t),
+                                  onSelected: (v) => switch (v) {
+                                    'e' => addDialog(c, t),
+                                    'p' => passDialog(c, t),
+                                    'a' => aktiflikDialog(c, t),
+                                    _ => delDialog(c, t),
+                                  },
                                   itemBuilder: (_) => [
+                                    const PopupMenuItem(
+                                      value: 'e',
+                                      child: Text('Düzenle'),
+                                    ),
                                     const PopupMenuItem(
                                       value: 'p',
                                       child: Text('Şifreyi değiştir'),
                                     ),
+                                    if (t.id != st.user?.id)
+                                      PopupMenuItem(
+                                        value: 'a',
+                                        child: Text(t.isActive
+                                            ? 'Pasife al'
+                                            : 'Yeniden etkinleştir'),
+                                      ),
                                     if (t.id != st.user?.id)
                                       const PopupMenuItem(
                                         value: 'd',
