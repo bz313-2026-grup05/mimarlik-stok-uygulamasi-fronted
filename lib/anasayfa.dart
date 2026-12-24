@@ -63,30 +63,36 @@ class HomePage extends StatelessWidget {
       'Aralık'
     ];
     return LayoutBuilder(builder: (c, k) {
-      final w = k.maxWidth - 40;
-      final cw = w >= 600 ? (w - 24) / 3 : (w - 12) / 2;
+      final dar = k.maxWidth < 640;
       Widget stat(String t, String v, String s, IconData ic,
               {Color? sc, VoidCallback? onTap}) =>
-          SizedBox(
-            width: cw,
+          Expanded(
             child: InkWell(
               borderRadius: BorderRadius.circular(20),
               onTap: onTap,
               child: box(
                   c,
+                  p: EdgeInsets.all(dar ? 12 : 16),
                   Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(children: [
                           Expanded(
-                              child: Text(t,
-                                  style: const TextStyle(fontSize: 13))),
-                          Icon(ic, color: cs.primary)
+                              child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(t,
+                                      style: const TextStyle(fontSize: 13)))),
+                          const SizedBox(width: 4),
+                          Icon(ic, size: dar ? 18 : 24, color: cs.primary)
                         ]),
                         const SizedBox(height: 10),
-                        Text(v,
-                            style: const TextStyle(
-                                fontSize: 30, fontWeight: FontWeight.w700)),
+                        FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(v,
+                                style: const TextStyle(
+                                    fontSize: 30,
+                                    fontWeight: FontWeight.w700))),
                         Text(s, style: TextStyle(fontSize: 12, color: sc)),
                       ])),
             ),
@@ -106,21 +112,23 @@ class HomePage extends StatelessWidget {
               const SizedBox(height: 4),
               const Text('Stok durumunuz ve bugünün önemli detayları burada.'),
               const SizedBox(height: 16),
-              Wrap(spacing: 12, runSpacing: 12, children: [
-                stat(
-                    'Toplam Ürün',
-                    '$tot',
-                    '${st.activeProductCount} çeşit kayıtlı',
+              IntrinsicHeight(
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                stat('Toplam Ürün', '$tot', '${st.activeProductCount} çeşit kayıtlı',
                     Icons.inventory_2_outlined,
                     onTap: () => st.go('stock')),
-                stat('Kritik Stok', '${st.criticalStockCount}',
-                    'Hemen kontrol edin', Icons.warning_amber_rounded,
-                    sc: Colors.redAccent,
-                    onTap: () => showModalBottomSheet(
-                        context: c, builder: (_) => const Alerts())),
+                const SizedBox(width: 12),
                 stat('Kategori', '${cats.length}', 'Aktif kategori',
                     Icons.category_outlined),
-              ]),
+                const SizedBox(width: 12),
+                stat('Kritik Stok', '${st.criticalStockCount}',
+                    st.criticalStockCount > 0 ? 'Hemen kontrol edin' : 'Sorun yok',
+                    Icons.warning_amber_rounded,
+                    sc: st.criticalStockCount > 0 ? Colors.redAccent : null,
+                    onTap: () => bildirimleriAc(c)),
+              ])),
               const SizedBox(height: 16),
               box(
                 c,

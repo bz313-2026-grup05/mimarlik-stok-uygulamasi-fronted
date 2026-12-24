@@ -15,12 +15,16 @@ void main() {
   testWidgets('çalışan ana sayfası veriler sonradan gelince güncellenir', (t) async {
     st.user = User(id: '2', u: 'ali@test.com', name: 'Ali', role: Role.worker);
     addTearDown(() => st..user = null..items = []);
-    await t.pumpWidget(const MaterialApp(home: Scaffold(body: WorkerHome())));
+    await t.pumpWidget(const MaterialApp(home: Scaffold(body: HomePage())));
     expect(find.text('14'), findsNothing);
     st.items = [Product('1', 'Selvi', 'Ağaçlar', 14, 2)];
     st.clearError(); // dinleyicilere haber verir
     await t.pump();
-    expect(find.text('14'), findsOneWidget);
+    expect(find.text('14'), findsWidgets); // özet kartı ve grafik
+
+    // Kategori kartı, toplam ürün ile kritik stok arasında durur
+    double x(String m) => t.getCenter(find.text(m)).dx;
+    expect(x('Toplam Ürün') < x('Kategori') && x('Kategori') < x('Kritik Stok'), isTrue);
   });
 
   testWidgets('gün sonu raporu tüm satırlarıyla görünür ve stoklara götürür', (t) async {
