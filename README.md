@@ -48,3 +48,7 @@ Uygulama kimliği `com.makpeyzaj.app` oldu; eski `com.example.makpeyzaj` sürüm
 "Beni hatırla" ile giriş yapıldığında uygulama kapalıyken de yaklaşık 15 dakikada bir yeni bildirimler denetlenir
 ve telefonun bildirim çubuğunda gösterilir. Anlık değildir; pil tasarrufu denetimi geciktirebilir. Uygulama ayarlardan
 "durmaya zorlanırsa" yeniden açılana kadar çalışmaz. Çıkış yapınca denetim durur.
+
+## Lisans
+
+Kaynak kod [MIT lisansı](LICENSE) ile sunulur. MAK Peyzaj adı ve logosu ile müşteri verileri bu lisansın kapsamı dışındadır.
